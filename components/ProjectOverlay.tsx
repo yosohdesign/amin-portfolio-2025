@@ -79,6 +79,16 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   
   const cardBg = useColorModeValue('white', 'white')
   const scrollRootRef = useRef<HTMLDivElement>(null)
+
+  // During the shared-element transition only the hero is rendered. The long
+  // case study (Lottie, videos, many images) mounts once the motion is done,
+  // so the browser can capture the new state at once instead of freezing.
+  const [showBody, setShowBody] = useState(!sharedTransition)
+  useEffect(() => {
+    if (showBody) return
+    const id = setTimeout(() => setShowBody(true), 750)
+    return () => clearTimeout(id)
+  }, [showBody])
   const tlDrRef = useRef<HTMLDivElement>(null)
   const backgroundRef = useRef<HTMLDivElement>(null)
   const roleRef = useRef<HTMLDivElement>(null)
@@ -208,7 +218,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
   // Load Lottie animations
   useEffect(() => {
-            if (project.title === 'Engaging health tracking') {
+            if (showBody && project.title === 'Engaging health tracking') {
       const loadAnimations = async () => {
         try {
           console.log('Loading Lottie animations...')
@@ -241,14 +251,14 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
       
       loadAnimations()
     }
-  }, [project.title])
+  }, [project.title, showBody])
 
   // Set animation speeds
   useEffect(() => {
     if (fluid1Ref.current) fluid1Ref.current.setSpeed(PROTOTYPE_SPEED.fluid1)
     if (fluid2Ref.current) fluid2Ref.current.setSpeed(PROTOTYPE_SPEED.fluid2)
     if (fluid3Ref.current) fluid3Ref.current.setSpeed(PROTOTYPE_SPEED.fluid3)
-  }, [fluid1Animation, fluid2Animation, fluid3Animation])
+  }, [fluid1Animation, fluid2Animation, fluid3Animation, showBody])
 
 
 
@@ -336,7 +346,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         observerRef.current.disconnect()
       }
     }
-  }, [isMobile]) // Re-run when mobile state changes
+  }, [isMobile, showBody]) // Re-run when mobile state changes or the body mounts
 
   useLayoutEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -672,6 +682,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
               <CaseSectionNav scrollRootRef={scrollRootRef} />
 
               {/* Second Section - Additional Case Study Content (Full Width) */}
+              {showBody && (
               <VStack align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto">
                 {project.title === 'Engaging health tracking' ? (
                   <>
@@ -1984,6 +1995,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
               </>
             )}
               </VStack>
+              )}
             </Container>
         </Box>
     </Box>
