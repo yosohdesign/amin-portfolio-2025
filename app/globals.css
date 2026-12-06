@@ -108,38 +108,93 @@ p {
   }
 }
 
-/* ---------- Case study View Transition ---------- */
-::view-transition-group(project-image) {
-  animation-duration: 0.6s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+/* ---------- Case study View Transition ----------
+   The card's image, title, date, description and tags each travel to their
+   place in the case study. Slow start, soft landing, so nothing "jumps". */
+::view-transition-group(project-image),
+::view-transition-group(project-title),
+::view-transition-group(project-date),
+::view-transition-group(project-desc),
+::view-transition-group(project-tag-0),
+::view-transition-group(project-tag-1),
+::view-transition-group(project-tag-2),
+::view-transition-group(project-tag-3),
+::view-transition-group(project-tag-4),
+::view-transition-group(project-tag-5),
+::view-transition-group(project-tag-6),
+::view-transition-group(project-tag-7),
+::view-transition-group(project-tag-8),
+::view-transition-group(project-tag-9) {
+  animation-duration: 0.7s;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.15, 1);
 }
 
-/* Keep the photo cropped like a cover image while the box changes shape */
+/* Photo: keep the cover crop while the box changes shape */
 ::view-transition-old(project-image),
 ::view-transition-new(project-image) {
   height: 100%;
   object-fit: cover;
-  overflow: clip;
-  animation-duration: 0.6s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-duration: 0.7s;
 }
 
+/* Text and tags: move at their natural size and crossfade, never stretch */
+::view-transition-old(project-title),
+::view-transition-old(project-date),
+::view-transition-old(project-desc),
+::view-transition-old(project-tag-0),
+::view-transition-old(project-tag-1),
+::view-transition-old(project-tag-2),
+::view-transition-old(project-tag-3),
+::view-transition-old(project-tag-4),
+::view-transition-old(project-tag-5),
+::view-transition-old(project-tag-6),
+::view-transition-old(project-tag-7),
+::view-transition-old(project-tag-8),
+::view-transition-old(project-tag-9),
+::view-transition-new(project-title),
+::view-transition-new(project-date),
+::view-transition-new(project-desc),
+::view-transition-new(project-tag-0),
+::view-transition-new(project-tag-1),
+::view-transition-new(project-tag-2),
+::view-transition-new(project-tag-3),
+::view-transition-new(project-tag-4),
+::view-transition-new(project-tag-5),
+::view-transition-new(project-tag-6),
+::view-transition-new(project-tag-7),
+::view-transition-new(project-tag-8),
+::view-transition-new(project-tag-9) {
+  width: auto;
+  height: auto;
+  animation-duration: 0.5s;
+}
+
+::view-transition-group(project-tag-0) { animation-delay: 20ms; }
+::view-transition-group(project-tag-1) { animation-delay: 45ms; }
+::view-transition-group(project-tag-2) { animation-delay: 70ms; }
+::view-transition-group(project-tag-3) { animation-delay: 95ms; }
+::view-transition-group(project-tag-4) { animation-delay: 120ms; }
+::view-transition-group(project-tag-5) { animation-delay: 145ms; }
+::view-transition-group(project-tag-6) { animation-delay: 170ms; }
+::view-transition-group(project-tag-7) { animation-delay: 195ms; }
+::view-transition-group(project-tag-8) { animation-delay: 220ms; }
+::view-transition-group(project-tag-9) { animation-delay: 245ms; }
+
 html[data-vt='project-open']::view-transition-old(root) {
-  animation: 0.35s cubic-bezier(0.4, 0, 1, 1) both vt-fade-out;
+  animation: 0.3s ease both vt-fade-out;
 }
 html[data-vt='project-open']::view-transition-new(root) {
-  animation: 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both vt-rise-in;
+  animation: 0.45s ease 0.2s both vt-fade-in;
 }
 html[data-vt='project-close']::view-transition-old(root) {
-  animation: 0.3s cubic-bezier(0.4, 0, 1, 1) both vt-fade-out;
+  animation: 0.25s ease both vt-fade-out;
 }
 html[data-vt='project-close']::view-transition-new(root) {
-  animation: 0.45s cubic-bezier(0.22, 1, 0.36, 1) both vt-fade-in;
+  animation: 0.45s ease 0.1s both vt-fade-in;
 }
 
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-fade-in { from { opacity: 0; } }
-@keyframes vt-rise-in { from { opacity: 0; transform: translateY(24px); } }
 
 /* Role match loading dot */
 .rm-pulse { animation: rm-pulse 1.2s ease-in-out infinite; }

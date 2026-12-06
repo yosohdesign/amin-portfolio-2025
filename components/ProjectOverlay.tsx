@@ -20,6 +20,35 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
 
+const PROTOTYPE_SPEED = { fluid1: 1, fluid2: 1.5, fluid3: 1 }
+
+// Mouse: play while hovering. Touch: tap to play, tap again to pause.
+function prototypeHandlers(ref: React.MutableRefObject<any>, setHovered: (v: boolean) => void) {
+  return {
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      setHovered(true)
+      ref.current?.play()
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      setHovered(false)
+      ref.current?.pause()
+    },
+    onClick: () => {
+      const anim = ref.current?.animationItem
+      if (!anim) return
+      if (anim.isPaused) {
+        setHovered(true)
+        ref.current.play()
+      } else {
+        setHovered(false)
+        ref.current.pause()
+      }
+    },
+  }
+}
+
 
 interface ProjectOverlayProps {
   project: {
@@ -117,6 +146,9 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   }
 
   // Handle closing animation
+  // Names that pair these elements with the same parts of the clicked card.
+  const vtName = (name: string) => (sharedTransition ? { viewTransitionName: name } : undefined)
+
   const handleClose = () => {
     // The parent runs a View Transition back to the card, so close at once.
     if (sharedTransition) {
@@ -202,26 +234,15 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
   // Set animation speeds
   useEffect(() => {
-    if (fluid1Ref.current && fluid2Ref.current && fluid3Ref.current) {
-      fluid1Ref.current.setSpeed(0.3)
-      fluid2Ref.current.setSpeed(0.3)
-      fluid3Ref.current.setSpeed(0.3)
-    }
+    // All three prototypes are authored at 60 fps. At 1x, fluid1 and fluid3
+    // tap about once a second; fluid2 was authored with ~1.5x longer pauses,
+    // so it runs 1.5x to land on the same, natural interaction pace.
+    if (fluid1Ref.current) fluid1Ref.current.setSpeed(PROTOTYPE_SPEED.fluid1)
+    if (fluid2Ref.current) fluid2Ref.current.setSpeed(PROTOTYPE_SPEED.fluid2)
+    if (fluid3Ref.current) fluid3Ref.current.setSpeed(PROTOTYPE_SPEED.fluid3)
   }, [fluid1Animation, fluid2Animation, fluid3Animation])
 
-  // Handle mobile autoplay
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      if (fluid1Ref.current) fluid1Ref.current.play()
-      if (fluid2Ref.current) fluid2Ref.current.play()
-      if (fluid3Ref.current) fluid3Ref.current.play()
-    }
-  }, [fluid1Animation, fluid2Animation, fluid3Animation])
 
-  // Debug hover states
-  useEffect(() => {
-    console.log('Hover states:', { isHovered1, isHovered2, isHovered3 })
-  }, [isHovered1, isHovered2, isHovered3])
 
   // Debug section visibility states
   useEffect(() => {
@@ -530,9 +551,10 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             letterSpacing="-0.02em"
                             fontSize={{ base: '2xl', md: '3xl', lg: '4xl' }}
                             lineHeight="1.1"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.2s forwards"}
+                  style={vtName('project-title')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.2s forwards"}
                   sx={{
                     '@keyframes contentSlideIn': {
                       '0%': { 
@@ -564,9 +586,11 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                   fontSize={{ base: 'sm', md: 'md' }} 
                   color="gray.500" 
                   fontWeight="medium"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.3s forwards"}
+                  w="fit-content"
+                  style={vtName('project-date')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.3s forwards"}
                 >
                             {project.dateRange}
                           </Text>
@@ -574,12 +598,13 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                         {/* Description */}
                 <Text 
                   fontSize={{ base: 'md', lg: 'lg' }} 
-                  color="gray.700" 
+                  color="gray.600" 
                   lineHeight="1.7" 
-                  fontWeight="normal"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.4s forwards"}
+                  fontWeight="light"
+                  style={vtName('project-desc')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.4s forwards"}
                 >
                             {project.description}
                           </Text>
@@ -590,17 +615,18 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                     <Tag
                       key={index}
                                 size="md"
-                                bg="#F3F8FE"
-                                color="#5A7A9A"
+                                bg="#EBF3FF"
+                                color="#2F66C9"
                                 borderRadius="lg"
                                 fontWeight="medium"
                                 fontSize={{ base: 'sm', md: 'md' }}
                                 px={4}
                                 py={2}
-                                _hover={{ bg: '#E1F0FE', color: '#5A7A9A', cursor: 'pointer' }}
-                      opacity={isClosing ? 1 : 0}
-                      transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                      animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : `contentSlideIn 0.6s ease-out ${0.5 + (index * 0.1)}s forwards`}
+                                _hover={{ bg: '#DCEAFE', color: '#2F66C9', cursor: 'pointer' }}
+                      style={vtName(`project-tag-${index}`)}
+                      opacity={sharedTransition || isClosing ? 1 : 0}
+                      transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                      animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : `contentSlideIn 0.6s ease-out ${0.5 + (index * 0.1)}s forwards`}
                               >
                                 {tag}
                               </Tag>
@@ -615,7 +641,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                          h={{ base: "250px", md: "350px", lg: "450px", xl: "600px" }}
                         borderRadius="2xl"
                         overflow="hidden"
-                  style={sharedTransition ? { viewTransitionName: 'project-image' } : undefined}
+                  style={vtName('project-image')}
                   opacity={sharedTransition || isClosing ? 1 : 0}
                   transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
                   animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.6s forwards"}
@@ -849,14 +875,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered1(true)
-                              if (fluid1Ref.current) fluid1Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered1(false)
-                              if (fluid1Ref.current) fluid1Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid1Ref, setIsHovered1)}
                             cursor="pointer"
                           >
                             {fluid1Animation ? (
@@ -882,14 +901,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered2(true)
-                              if (fluid2Ref.current) fluid2Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered2(false)
-                              if (fluid2Ref.current) fluid2Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid2Ref, setIsHovered2)}
                             cursor="pointer"
                           >
                             {fluid2Animation ? (
@@ -915,14 +927,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered3(true)
-                              if (fluid3Ref.current) fluid3Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered3(false)
-                              if (fluid3Ref.current) fluid3Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid3Ref, setIsHovered3)}
                             cursor="pointer"
                           >
                             {fluid3Animation ? (

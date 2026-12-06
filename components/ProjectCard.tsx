@@ -65,7 +65,7 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
                     </Text>
                   )}
                   {typeof index === 'number' && <Box w="16px" h="1px" bg="gray.300" />}
-                  <Text as="span">{dateRange}</Text>
+                  <Text as="span" data-vt="date">{dateRange}</Text>
                 </HStack>
 
                 <Heading
@@ -75,27 +75,31 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
                   fontSize={{ base: '2xl', md: '3xl', lg: '4xl' }}
                   lineHeight="1.1"
                   letterSpacing="-0.02em"
+                  w="fit-content"
+                  data-vt="title"
                 >
                   {title}
                 </Heading>
 
-                <Text fontSize={{ base: 'md', lg: 'lg' }} color="gray.600" lineHeight="1.7" fontWeight="light" maxW="56ch">
+                <Text fontSize={{ base: 'md', lg: 'lg' }} color="gray.600" lineHeight="1.7" fontWeight="light" maxW="56ch" data-vt="desc">
                   {description}
                 </Text>
 
                 <HStack spacing={3} flexWrap="wrap" gap={3} align="flex-start">
-                  {tags.map((tag) => (
+                  {tags.map((tag, i) => (
                     <Tag
                       key={tag}
+                      data-vt="tag"
+                      data-vt-index={i}
                       size="md"
-                      bg="#F3F8FE"
-                      color="#5A7A9A"
+                      bg="#EBF3FF"
+                      color="#2F66C9"
                       borderRadius="lg"
                       fontWeight="medium"
                       fontSize={{ base: 'sm', md: 'md' }}
                       px={4}
                       py={2}
-                      _hover={{ bg: '#E1F0FE', color: '#5A7A9A' }}
+                      _hover={{ bg: '#DCEAFE', color: '#2F66C9' }}
                       transition="all 0.2s ease"
                     >
                       {tag}
@@ -127,7 +131,7 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
               borderRadius="2xl"
               overflow="hidden"
               bg="gray.100"
-              data-vt-image
+              data-vt="image"
             >
               <Box
                 as="img"

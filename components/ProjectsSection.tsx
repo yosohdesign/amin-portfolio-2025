@@ -79,21 +79,29 @@ export default function ProjectsSection() {
     'startViewTransition' in document &&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const cardImage = (i: number | null) =>
-    i === null ? null : projectRefs.current[i]?.querySelector<HTMLElement>('[data-vt-image]') ?? null
+  const cardEl = (i: number | null) => (i === null ? null : projectRefs.current[i] ?? null)
+
+  // Give the card's image, title, date, description and tags the same names as
+  // their counterparts in the case study, so each part travels to its new spot.
+  const nameCard = (card: HTMLElement, on: boolean) => {
+    card.querySelectorAll<HTMLElement>('[data-vt]').forEach((el) => {
+      const idx = el.dataset.vtIndex
+      el.style.viewTransitionName = on ? `project-${el.dataset.vt}${idx !== undefined ? `-${idx}` : ''}` : ''
+    })
+  }
 
   const openProject = (i: number) => {
-    const img = cardImage(i)
-    if (!canMorph() || !img) {
+    const card = cardEl(i)
+    if (!canMorph() || !card) {
       setSharedTransition(false)
       setSelectedIndex(i)
       setSelectedProject(projects[i])
       return
     }
-    img.style.viewTransitionName = 'project-image'
+    nameCard(card, true)
     document.documentElement.dataset.vt = 'project-open'
     const t = (document as any).startViewTransition(() => {
-      img.style.viewTransitionName = ''
+      nameCard(card, false)
       flushSync(() => {
         setSharedTransition(true)
         setSelectedIndex(i)
@@ -104,18 +112,18 @@ export default function ProjectsSection() {
   }
 
   const closeProject = () => {
-    const img = cardImage(selectedIndex)
-    if (!sharedTransition || !canMorph() || !img) {
+    const card = cardEl(selectedIndex)
+    if (!sharedTransition || !canMorph() || !card) {
       setSelectedProject(null)
       return
     }
     document.documentElement.dataset.vt = 'project-close'
     const t = (document as any).startViewTransition(() => {
       flushSync(() => setSelectedProject(null))
-      img.style.viewTransitionName = 'project-image'
+      nameCard(card, true)
     })
     t.finished.finally(() => {
-      img.style.viewTransitionName = ''
+      nameCard(card, false)
       delete document.documentElement.dataset.vt
     })
   }
