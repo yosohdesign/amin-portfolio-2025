@@ -199,3 +199,13 @@ html[data-vt='project-close']::view-transition-new(root) {
 /* Role match loading dot */
 .rm-pulse { animation: rm-pulse 1.2s ease-in-out infinite; }
 @keyframes rm-pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
+
+/* Case study: passages related to the selected tag */
+::highlight(case-tag) {
+  background-color: #dceafe;
+  color: #1e3a8a;
+}
+::highlight(case-tag-current) {
+  background-color: #b9d3fb;
+  color: #172554;
+}

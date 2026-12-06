@@ -12,7 +12,8 @@ interface ProjectCardProps {
   tags: string[]
   imageSrc: string
   imageAlt: string
-  onClick?: () => void
+  /** Called with the tag when a tag was clicked, so the case opens with it highlighted. */
+  onClick?: (tag?: string) => void
 }
 
 const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
@@ -28,7 +29,8 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
           // Mouse clicks shouldn't leave a focus ring on the card after the
           // case study closes; keyboard users keep focus where they were.
           if (e.detail > 0) e.currentTarget.blur()
-          onClick?.()
+          const tag = (e.target as HTMLElement).closest<HTMLElement>('[data-tag]')?.dataset.tag
+          onClick?.(tag)
         }}
         onKeyDown={(e: React.KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -95,6 +97,8 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
                     <Tag
                       key={tag}
                       data-vt="tag"
+                      data-tag={tag}
+                      title={`Open the case with ${tag.toLowerCase()} highlighted`}
                       data-vt-index={i}
                       size="md"
                       bg="#EBF3FF"

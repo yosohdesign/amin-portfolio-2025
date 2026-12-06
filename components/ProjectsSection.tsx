@@ -90,7 +90,10 @@ export default function ProjectsSection() {
     })
   }
 
-  const openProject = (i: number) => {
+  const [initialTag, setInitialTag] = useState<string | null>(null)
+
+  const openProject = (i: number, tag: string | null = null) => {
+    setInitialTag(tag)
     const card = cardEl(i)
     if (!canMorph() || !card) {
       setSharedTransition(false)
@@ -179,7 +182,7 @@ export default function ProjectsSection() {
               ref={(el) => { projectRefs.current[0] = el }}
               index={0}
               {...projects[0]}
-              onClick={() => openProject(0)}
+              onClick={(tag) => openProject(0, tag ?? null)}
             />
           </Box>
 
@@ -197,7 +200,7 @@ export default function ProjectsSection() {
                   ref={(el) => { projectRefs.current[index + 1] = el }}
                   index={index + 1}
                   {...project}
-                  onClick={() => openProject(index + 1)}
+                  onClick={(tag) => openProject(index + 1, tag ?? null)}
                 />
               </Box>
             ))}
@@ -212,6 +215,7 @@ export default function ProjectsSection() {
           isOpen={!!selectedProject}
           onClose={closeProject}
           sharedTransition={sharedTransition}
+          initialTag={initialTag}
         />
       )}
     </Box>
