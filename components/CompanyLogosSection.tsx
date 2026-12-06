@@ -9,15 +9,15 @@ import { useEffect, useState, useRef } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 
 const companies = [
-  { name: 'Alfa Laval', logo: getPublicUrl('LOGOS', 'logos/alfalaval.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'Axis', logo: getPublicUrl('LOGOS', 'logos/axis.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'BBA', logo: getPublicUrl('LOGOS', 'logos/bba.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'Clas Ohlson', logo: getPublicUrl('LOGOS', 'logos/clasohlson.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'Diaverum', logo: getPublicUrl('LOGOS', 'logos/diaverum.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'Modity', logo: getPublicUrl('LOGOS', 'logos/modity.png', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'OL', logo: getPublicUrl('LOGOS', 'logos/ol.png', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Alfa Laval', logo: getPublicUrl('LOGOS', 'logos/alfalaval.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Axis', logo: getPublicUrl('LOGOS', 'logos/axis.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'BBA', logo: getPublicUrl('LOGOS', 'logos/bba.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Clas Ohlson', logo: getPublicUrl('LOGOS', 'logos/clasohlson.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Diaverum', logo: getPublicUrl('LOGOS', 'logos/diaverum.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Modity', logo: getPublicUrl('LOGOS', 'logos/modity.webp', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'OL', logo: getPublicUrl('LOGOS', 'logos/ol.webp', 'w=200,h=100,fit=contain,format=webp') },
   { name: 'Oleter', logo: getPublicUrl('LOGOS', 'logos/oleter.webp', 'w=200,h=100,fit=contain,format=webp') },
-  { name: 'Tetra Pak', logo: getPublicUrl('LOGOS', 'logos/tetrapak.png', 'w=200,h=100,fit=contain,format=webp') },
+  { name: 'Tetra Pak', logo: getPublicUrl('LOGOS', 'logos/tetrapak.webp', 'w=200,h=100,fit=contain,format=webp') },
   { name: 'Tretton37', logo: getPublicUrl('LOGOS', 'logos/tretton37.webp', 'w=200,h=100,fit=contain,format=webp') },
 ]
 

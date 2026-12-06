@@ -36,17 +36,17 @@ export default function HeroSection() {
 
   const galleryImages = {
     left: [
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 01.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 03.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 05.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 07.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 09.png', 'w=400,h=500,fit=cover,format=webp,q=85')
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 01.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 03.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 05.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 07.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 09.webp', 'w=400,h=500,fit=cover,format=webp,q=85')
     ],
     right: [
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 02.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 04.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 06.png', 'w=400,h=500,fit=cover,format=webp,q=85'),
-      getPublicUrl('IMAGES', 'images/gallery/Gallery 08.png', 'w=400,h=500,fit=cover,format=webp,q=85')
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 02.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 04.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 06.webp', 'w=400,h=500,fit=cover,format=webp,q=85'),
+      getPublicUrl('IMAGES', 'images/gallery/Gallery 08.webp', 'w=400,h=500,fit=cover,format=webp,q=85')
     ]
   }
 

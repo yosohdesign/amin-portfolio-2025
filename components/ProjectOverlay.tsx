@@ -951,7 +951,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 mx="auto"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/gamification.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/gamification.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Gamification feature"
                                   w="full"
                                   h="auto"
@@ -979,7 +979,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 mx="auto"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/customization.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/customization.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Customization feature"
                                   w="full"
                                   h="auto"
@@ -1007,7 +1007,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 mx="auto"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/guidelines.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/guidelines.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Guidelines feature"
                                   w="full"
                                   h="auto"
@@ -1051,7 +1051,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 justifyContent="center"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/gamification.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/gamification.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Gamification feature"
                                   w="full"
                                   h="full"
@@ -1087,7 +1087,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 justifyContent="center"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/customization.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/customization.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Customization feature"
                                   w="full"
                                   h="full"
@@ -1123,7 +1123,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 justifyContent="center"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/guidelines.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/guidelines.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Guidelines feature"
                                   w="full"
                                   h="full"
@@ -1171,7 +1171,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 aspectRatio="1"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/gamification.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/gamification.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Gamification feature"
                                   w="full"
                                   h="full"
@@ -1202,7 +1202,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 aspectRatio="1"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/customization.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/customization.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Customization feature"
                                   w="full"
                                   h="full"
@@ -1233,7 +1233,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                                 aspectRatio="1"
                               >
                                 <Image
-                                  src={getPublicUrl('IMAGES', 'images/guidelines.png', 'w=600,h=400,fit=cover,format=webp')}
+                                  src={getPublicUrl('IMAGES', 'images/guidelines.webp', 'w=600,h=400,fit=cover,format=webp')}
                                   alt="Guidelines feature"
                                   w="full"
                                   h="full"
@@ -1432,7 +1432,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                     <video 
                       controls 
                       preload="metadata" 
-                      poster={getPublicUrl('IMAGES', 'images/webshop_thumbnail.png', 'w=800,h=450,fit=cover,format=webp')}
+                      poster={getPublicUrl('IMAGES', 'images/webshop_thumbnail.webp', 'w=800,h=450,fit=cover,format=webp')}
                       style={{
                         width: '100%',
                         height: 'auto',
@@ -1449,7 +1449,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                     <video 
                       controls 
                       preload="metadata" 
-                      poster={getPublicUrl('IMAGES', 'images/register_product_thumbnail.png', 'w=800,h=450,fit=cover,format=mp4')}
+                      poster={getPublicUrl('IMAGES', 'images/register_product_thumbnail.webp', 'w=800,h=450,fit=cover,format=mp4')}
                       style={{
                         width: '100%',
                         height: 'auto',
@@ -1525,7 +1525,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                 {/* Clas Collage Image */}
                 <Box w="full" borderRadius="3xl" overflow="hidden" mb={8}>
                   <Image
-                    src={getPublicUrl('IMAGES', 'images/clascollage.png', 'w=1200,h=800,fit=cover,format=webp')}
+                    src={getPublicUrl('IMAGES', 'images/clascollage.webp', 'w=1200,h=800,fit=cover,format=webp')}
                     alt="Clas Ohlson Rental Service Collage"
                     w="full"
                     h="auto"
@@ -1655,7 +1655,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                     <video 
                       controls 
                       preload="metadata" 
-                      poster={getPublicUrl('IMAGES', 'images/clasrental_thumbnail.png', 'w=800,h=450,fit=cover,format=webp')}
+                      poster={getPublicUrl('IMAGES', 'images/clasrental_thumbnail.webp', 'w=800,h=450,fit=cover,format=webp')}
                       style={{
                         width: '100%',
                         height: 'auto',
@@ -1670,7 +1670,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                   {/* Store Staff UI Image */}
                   <Box w="full" borderRadius="xl" overflow="hidden" bg="white">
                     <Image
-                      src={getPublicUrl('IMAGES', 'images/storestaffui.png', 'w=800,h=600,fit=cover,format=webp')}
+                      src={getPublicUrl('IMAGES', 'images/storestaffui.webp', 'w=800,h=600,fit=cover,format=webp')}
                       alt="Store Staff UI Interface"
                       w="full"
                       h="auto"
@@ -1846,7 +1846,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                     <video 
                       controls 
                       preload="metadata" 
-                      poster={getPublicUrl('IMAGES', 'images/modity_thumbnail.png', 'w=800,h=450,fit=cover,format=webp')}
+                      poster={getPublicUrl('IMAGES', 'images/modity_thumbnail.webp', 'w=800,h=450,fit=cover,format=webp')}
                       style={{
                         width: '100%',
                         height: 'auto',

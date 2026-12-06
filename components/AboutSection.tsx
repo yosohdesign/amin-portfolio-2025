@@ -54,7 +54,7 @@ export default function AboutSection() {
           <GridItem display="flex" alignItems="stretch" w="full">
             <Box flex="1" display="flex" alignItems="center" justifyContent="center">
               <Image
-                src={getPublicUrl('IMAGES', 'images/amin_portfolio.jpg', 'w=400,h=400,fit=cover,format=webp')}
+                src={getPublicUrl('IMAGES', 'images/amin_portfolio.webp', 'w=400,h=400,fit=cover,format=webp')}
                 alt="Amin Yosoh - Product Designer"
                 w="full"
                 h="auto"
