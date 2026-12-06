@@ -29,7 +29,7 @@ import {
 } from '@chakra-ui/react'
 import { useState, useRef, Fragment } from 'react'
 import { FiUpload, FiX } from 'react-icons/fi'
-import { ArrowRight, Sparkle } from '@phosphor-icons/react'
+import { ArrowRight, Sparkle, Check } from '@phosphor-icons/react'
 import type { RoleMatchResult, RoleMatchError, FitLevel } from '@/lib/role-match-types'
 
 const CONTACT_EMAIL = 'yosoh.amin@gmail.com'
@@ -78,22 +78,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   )
 }
 
-function FitMeter({ fit }: { fit: FitLevel }) {
-  const meta = FIT_META[fit]
-  return (
-    <HStack spacing={3} bg={meta.bg} color={meta.color} px={3} py={1.5} borderRadius="full" w="fit-content">
-      <HStack spacing={1} aria-hidden>
-        {[1, 2, 3, 4].map((i) => (
-          <Box key={i} w="14px" h="6px" borderRadius="full" bg={i <= meta.steps ? 'currentColor' : 'blackAlpha.200'} />
-        ))}
-      </HStack>
-      <Text fontSize="sm" fontWeight="semibold">
-        {meta.label}
-      </Text>
-    </HStack>
-  )
-}
-
 interface RoleMatcherModalProps {
   isOpen: boolean
   onClose: () => void
@@ -102,6 +86,7 @@ interface RoleMatcherModalProps {
 export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalProps) {
   const [jobAd, setJobAd] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [loadingStep, setLoadingStep] = useState(0)
   const [result, setResult] = useState<RoleMatchResult | null>(null)
   const [error, setError] = useState<RoleMatchError | null>(null)
   const [fileMessage, setFileMessage] = useState('')
@@ -180,6 +165,8 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
     }
     setError(null)
     setIsAnalyzing(true)
+    setLoadingStep(0)
+    const timers = [setTimeout(() => setLoadingStep(1), 900), setTimeout(() => setLoadingStep(2), 2600)]
     try {
       const res = await fetch('/api/role-match', {
         method: 'POST',
@@ -195,6 +182,7 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
     } catch {
       setError('network')
     } finally {
+      timers.forEach(clearTimeout)
       setIsAnalyzing(false)
     }
   }
@@ -234,18 +222,35 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
   const charCount = jobAd.trim().length
 
   // ---------- Views ----------
+  const LOADING_STEPS = ['Reading the job ad', 'Comparing it with my experience', 'Writing a short summary']
   const loadingView = (
-    <VStack spacing={5} align="stretch" py={4} aria-live="polite" aria-busy>
-      <HStack spacing={3} color="gray.500">
-        <Box className="rm-pulse" w="8px" h="8px" borderRadius="full" bg="blue.400" />
-        <Text fontSize="sm" color="gray.500">
-          Reading the role and comparing it with my experience…
-        </Text>
-      </HStack>
-      <Skeleton h="28px" w="80%" borderRadius="md" />
-      <Skeleton h="16px" w="100%" borderRadius="md" />
-      <Skeleton h="16px" w="94%" borderRadius="md" />
-      <Skeleton h="16px" w="60%" borderRadius="md" />
+    <VStack spacing={4} align="stretch" py={6} aria-live="polite" aria-busy>
+      {LOADING_STEPS.map((label, i) => {
+        const state = i < loadingStep ? 'done' : i === loadingStep ? 'active' : 'todo'
+        return (
+          <HStack key={label} spacing={3} opacity={state === 'todo' ? 0.4 : 1} transition="opacity 0.3s">
+            <Box
+              w="20px"
+              h="20px"
+              borderRadius="full"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              bg={state === 'done' ? 'gray.900' : 'transparent'}
+              border="1.5px solid"
+              borderColor={state === 'todo' ? 'gray.300' : 'gray.900'}
+              color="white"
+              flexShrink={0}
+            >
+              {state === 'done' && <Check size={11} weight="bold" />}
+              {state === 'active' && <Box className="rm-pulse" w="6px" h="6px" borderRadius="full" bg="gray.900" />}
+            </Box>
+            <Text fontSize="md" color={state === 'todo' ? 'gray.500' : 'gray.900'}>
+              {label}
+            </Text>
+          </HStack>
+        )
+      })}
     </VStack>
   )
 
@@ -323,85 +328,120 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
     </VStack>
   )
 
-  const Bullet = ({ color }: { color: string }) => (
-    <Box mt="9px" flexShrink={0} w="6px" h="6px" borderRadius="full" bg={color} />
+  // "**Label** – sentence" from the model becomes a bold label and a sentence.
+  const splitPoint = (s: string) => {
+    const m = s.match(/^\*\*([^*]+)\*\*\s*[–—:-]?\s*(.*)$/)
+    return m ? { label: m[1], text: m[2] } : { label: '', text: s }
+  }
+
+  const PointList = ({ items, tone }: { items: string[]; tone: 'match' | 'grow' }) => (
+    <VStack spacing={0} align="stretch" border="1px solid" borderColor="gray.200" borderRadius="xl" overflow="hidden">
+      {items.map((raw, i) => {
+        const { label, text } = splitPoint(raw)
+        return (
+          <HStack key={i} align="start" spacing={3} px={4} py={3.5} borderTop={i ? '1px solid' : 'none'} borderColor="gray.100">
+            <Box
+              mt="2px"
+              flexShrink={0}
+              w="20px"
+              h="20px"
+              borderRadius="full"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              bg={tone === 'match' ? 'green.50' : 'orange.50'}
+              color={tone === 'match' ? 'green.600' : 'orange.500'}
+            >
+              {tone === 'match' ? <Check size={11} weight="bold" /> : <Box w="6px" h="1.5px" bg="currentColor" borderRadius="full" />}
+            </Box>
+            <Box>
+              {label && (
+                <Text fontSize="md" fontWeight="medium" color="gray.900" lineHeight="1.4">
+                  {label}
+                </Text>
+              )}
+              <Text fontSize={label ? 'sm' : 'md'} color="gray.600" lineHeight="1.55" mt={label ? 0.5 : 0}>
+                <RichText>{text}</RichText>
+              </Text>
+            </Box>
+          </HStack>
+        )
+      })}
+    </VStack>
   )
 
-  const resultView = result && (
-    <VStack spacing={8} align="stretch" py={1}>
-      <VStack spacing={3} align="start">
-        <FitMeter fit={result.fit} />
+  const fitMeta = result ? FIT_META[result.fit] : null
+
+  const resultView = result && fitMeta && (
+    <VStack spacing={7} align="stretch" py={1}>
+      {/* Verdict */}
+      <Box bg={fitMeta.bg} borderRadius="2xl" p={{ base: 5, lg: 6 }}>
+        <HStack spacing={3} mb={3} color={fitMeta.color}>
+          <HStack spacing={1} aria-hidden>
+            {[1, 2, 3, 4].map((i) => (
+              <Box key={i} w="18px" h="6px" borderRadius="full" bg={i <= fitMeta.steps ? 'currentColor' : 'blackAlpha.200'} />
+            ))}
+          </HStack>
+          <Text fontSize="sm" fontWeight="semibold">
+            {fitMeta.label}
+          </Text>
+        </HStack>
         <Heading as="p" fontSize={{ base: 'xl', lg: '2xl' }} fontWeight="normal" lineHeight="1.3" letterSpacing="-0.01em" color="gray.900">
           {result.headline}
         </Heading>
-        <Text fontSize="md" color="gray.600" lineHeight="1.7">
+        <Text fontSize="md" color="gray.700" lineHeight="1.65" mt={3}>
           <RichText>{result.summary}</RichText>
         </Text>
-      </VStack>
+      </Box>
 
       {result.strengths.length > 0 && (
         <Box>
           <SectionLabel>Where I match</SectionLabel>
-          <VStack spacing={2.5} align="stretch">
-            {result.strengths.map((s, i) => (
-              <HStack key={i} align="start" spacing={3}>
-                <Bullet color="green.400" />
-                <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                  <RichText>{s}</RichText>
-                </Text>
-              </HStack>
-            ))}
-          </VStack>
+          <PointList items={result.strengths} tone="match" />
         </Box>
       )}
 
       {result.gaps.length > 0 && (
         <Box>
           <SectionLabel>Where I'd grow</SectionLabel>
-          <VStack spacing={2.5} align="stretch">
-            {result.gaps.map((g, i) => (
-              <HStack key={i} align="start" spacing={3}>
-                <Bullet color="orange.300" />
-                <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                  {g}
-                </Text>
-              </HStack>
-            ))}
-          </VStack>
+          <PointList items={result.gaps} tone="grow" />
         </Box>
       )}
 
       {result.project.title && (
-        <Box
-          as="button"
-          textAlign="left"
-          w="full"
-          onClick={openCase}
-          border="1px solid"
-          borderColor="gray.200"
-          borderRadius="xl"
-          px={5}
-          py={4}
-          transition="border-color 0.2s, background 0.2s"
-          _hover={{ borderColor: 'gray.300', bg: 'gray.50' }}
-          role="group"
-        >
-          <HStack justify="space-between" spacing={4}>
-            <Box minW={0}>
-              <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.08em" textTransform="uppercase" color="gray.500" mb={1}>
-                Most relevant case
-              </Text>
-              <Text fontWeight="medium" color="gray.900" fontSize="md">
-                {result.project.title}
-              </Text>
-              <Text color="gray.600" fontSize="sm" lineHeight="1.5" mt={1}>
-                <RichText>{result.project.reason}</RichText>
-              </Text>
-            </Box>
-            <Box color="gray.400" flexShrink={0} transition="transform 0.2s, color 0.2s" _groupHover={{ transform: 'translateX(3px)', color: 'gray.900' }}>
-              <ArrowRight size={20} />
-            </Box>
-          </HStack>
+        <Box>
+          <SectionLabel>Most relevant case</SectionLabel>
+          <Box
+            as="button"
+            textAlign="left"
+            w="full"
+            onClick={openCase}
+            border="1px solid"
+            borderColor="gray.200"
+            borderRadius="xl"
+            px={4}
+            py={3.5}
+            transition="border-color 0.2s, background 0.2s"
+            _hover={{ borderColor: 'gray.300', bg: 'gray.50' }}
+            role="group"
+          >
+            <HStack justify="space-between" spacing={4}>
+              <Box minW={0}>
+                <Text fontWeight="medium" color="gray.900" fontSize="md">
+                  {result.project.title}
+                </Text>
+                <Text color="gray.600" fontSize="sm" lineHeight="1.5" mt={0.5}>
+                  <RichText>{result.project.reason}</RichText>
+                </Text>
+              </Box>
+              <HStack spacing={1.5} color="gray.500" flexShrink={0} fontSize="sm" transition="color 0.2s" _groupHover={{ color: 'gray.900' }}>
+                <Text as="span" display={{ base: 'none', md: 'inline' }}>
+                  Open case
+                </Text>
+                <ArrowRight size={16} />
+              </HStack>
+            </HStack>
+          </Box>
         </Box>
       )}
 

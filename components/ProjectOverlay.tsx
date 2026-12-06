@@ -20,7 +20,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
 
-const PROTOTYPE_SPEED = { fluid1: 1, fluid2: 1.5, fluid3: 1 }
+// Tuned per clip so each tap lands about every 1.5 s. The clips were authored
+// with different pauses between taps (fluid1 ~1 s, fluid2 ~1.8 s, fluid3
+// ~1.25 s at 1x), so one shared speed made some feel rushed and others slow.
+// Lower = slower.
+const PROTOTYPE_SPEED = { fluid1: 0.65, fluid2: 1.2, fluid3: 0.85 }
 
 // Mouse: play while hovering. Touch: tap to play, tap again to pause.
 function prototypeHandlers(ref: React.MutableRefObject<any>, setHovered: (v: boolean) => void) {
@@ -74,6 +78,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   // - Touch-friendly scroll behavior
   
   const cardBg = useColorModeValue('white', 'white')
+  const scrollRootRef = useRef<HTMLDivElement>(null)
   const tlDrRef = useRef<HTMLDivElement>(null)
   const backgroundRef = useRef<HTMLDivElement>(null)
   const roleRef = useRef<HTMLDivElement>(null)
@@ -164,6 +169,12 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
 
 
+  // Keep the latest close handler without re-running the scroll lock on every
+  // render. Re-running it unlocked and re-locked the page mid-animation, which
+  // cancelled the opening transition on the d.CARE case.
+  const handleCloseRef = useRef(handleClose)
+  handleCloseRef.current = handleClose
+
   // Reset closing state when overlay opens
   useEffect(() => {
     if (isOpen) {
@@ -234,9 +245,6 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
   // Set animation speeds
   useEffect(() => {
-    // All three prototypes are authored at 60 fps. At 1x, fluid1 and fluid3
-    // tap about once a second; fluid2 was authored with ~1.5x longer pauses,
-    // so it runs 1.5x to land on the same, natural interaction pace.
     if (fluid1Ref.current) fluid1Ref.current.setSpeed(PROTOTYPE_SPEED.fluid1)
     if (fluid2Ref.current) fluid2Ref.current.setSpeed(PROTOTYPE_SPEED.fluid2)
     if (fluid3Ref.current) fluid3Ref.current.setSpeed(PROTOTYPE_SPEED.fluid3)
@@ -333,7 +341,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   useLayoutEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        handleClose()
+        handleCloseRef.current()
       }
     }
 
@@ -413,7 +421,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         delete body.dataset.scrollY
       }
     }
-  }, [isOpen, handleClose])
+  }, [isOpen])
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -499,6 +507,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         transform={sharedTransition || isClosing ? "scale(1) translateY(0)" : "scale(0.95)"}
         animation={sharedTransition ? 'none' : isClosing ? "slideOut 0.3s ease-in forwards" : "slideIn 0.5s ease-out forwards"}
         data-overlay-container
+        ref={scrollRootRef}
         sx={{
           // Optimized scrolling for overlay content
           WebkitOverflowScrolling: 'touch',
@@ -537,7 +546,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         }}
       >
 
-                        <Container maxW="container.2xl" py={8} pt={16} h="full">
+                        <Container maxW="container.2xl" py={8} pt={16}>
               {/* First Section - Card Layout (Stacked) */}
               <Box maxW="1000px" mx="auto" w="full">
                 <VStack spacing={8} align="stretch">
@@ -658,6 +667,9 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
               </Box>
                   </VStack>
                 </Box>
+
+              <CaseGlance title={project.title} timeline={project.dateRange} />
+              <CaseSectionNav scrollRootRef={scrollRootRef} />
 
               {/* Second Section - Additional Case Study Content (Full Width) */}
               <VStack align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto">
@@ -1974,6 +1986,143 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
               </VStack>
             </Container>
         </Box>
+    </Box>
+  )
+}
+
+
+// ---------- Skimmable header for recruiters and design leads ----------
+// Facts are taken from each case study's own "My role" and "Results" text.
+const CASE_FACTS: Record<string, { role: string; company: string; outcome: string }> = {
+  'Engaging health tracking': {
+    role: 'Lead designer',
+    company: 'Diaverum (d.CARE app)',
+    outcome: 'Launched in the rebranded d.CARE app',
+  },
+  'Smarter customer portal': {
+    role: 'Sole designer',
+    company: 'Alfa Laval',
+    outcome: 'Proof of concept moved into production pipeline',
+  },
+  'Tool rentals made digital': {
+    role: 'Main designer',
+    company: 'Clas Ohlson',
+    outcome: 'Launched in Sweden, Norway and Finland',
+  },
+  'Simplifying energy reports': {
+    role: 'Sole designer',
+    company: 'Modity',
+    outcome: 'Implemented in the live customer portal',
+  },
+}
+
+function CaseGlance({ title, timeline }: { title: string; timeline: string }) {
+  const facts = CASE_FACTS[title]
+  if (!facts) return null
+  const items = [
+    { label: 'Role', value: facts.role },
+    { label: 'Company', value: facts.company },
+    { label: 'Timeline', value: timeline },
+    { label: 'Outcome', value: facts.outcome },
+  ]
+  return (
+    <Box maxW="1000px" mx="auto" w="full" mt={10}>
+      <Grid
+        templateColumns={{ base: '1fr 1fr', md: 'repeat(4, 1fr)' }}
+        gap={{ base: 5, md: 6 }}
+        py={{ base: 5, md: 6 }}
+        borderTop="1px solid"
+        borderBottom="1px solid"
+        borderColor="gray.200"
+      >
+        {items.map((it) => (
+          <Box key={it.label}>
+            <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.08em" textTransform="uppercase" color="gray.500" mb={1.5}>
+              {it.label}
+            </Text>
+            <Text fontSize={{ base: 'sm', md: 'md' }} color="gray.900" lineHeight="1.4">
+              {it.value}
+            </Text>
+          </Box>
+        ))}
+      </Grid>
+    </Box>
+  )
+}
+
+const CASE_SECTIONS = [
+  { id: 'tl-dr', label: 'Summary' },
+  { id: 'role', label: 'Role' },
+  { id: 'challenge', label: 'Challenge' },
+  { id: 'process', label: 'Process' },
+  { id: 'results', label: 'Results' },
+]
+
+function CaseSectionNav({ scrollRootRef }: { scrollRootRef: React.RefObject<HTMLDivElement | null> }) {
+  const [active, setActive] = useState('tl-dr')
+
+  useEffect(() => {
+    const root = scrollRootRef.current
+    if (!root) return
+    const onScroll = () => {
+      const rootTop = root.getBoundingClientRect().top
+      let current = CASE_SECTIONS[0].id
+      for (const s of CASE_SECTIONS) {
+        const el = root.querySelector<HTMLElement>(`[data-section="${s.id}"]`)
+        if (el && el.getBoundingClientRect().top - rootTop < 160) current = s.id
+      }
+      setActive(current)
+    }
+    root.addEventListener('scroll', onScroll, { passive: true })
+    return () => root.removeEventListener('scroll', onScroll)
+  }, [scrollRootRef])
+
+  const go = (id: string) => {
+    const root = scrollRootRef.current
+    const el = root?.querySelector<HTMLElement>(`[data-section="${id}"]`)
+    if (!root || !el) return
+    const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 96
+    root.scrollTo({ top, behavior: 'smooth' })
+    // The last sections can sit near the bottom and never reach the top, so
+    // mark the clicked one as active once the smooth scroll settles.
+    setTimeout(() => setActive(id), 700)
+  }
+
+  return (
+    <Box position="sticky" top={0} zIndex={5} mx={{ base: -4, md: 0 }} mt={4}>
+      <Box
+        maxW="1000px"
+        mx="auto"
+        py={3}
+        px={{ base: 4, md: 0 }}
+        pr={{ base: 16, xl: 0 }}
+        bg="rgba(255,255,255,0.85)"
+        backdropFilter="saturate(180%) blur(12px)"
+        overflowX="auto"
+        sx={{ scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
+      >
+        <HStack spacing={2} as="nav" aria-label="Case study sections">
+          {CASE_SECTIONS.map((s) => (
+            <Button
+              key={s.id}
+              size="sm"
+              flexShrink={0}
+              borderRadius="full"
+              fontWeight="medium"
+              px={4}
+              bg={active === s.id ? 'gray.900' : 'transparent'}
+              color={active === s.id ? 'white' : 'gray.600'}
+              border="1px solid"
+              borderColor={active === s.id ? 'gray.900' : 'gray.200'}
+              _hover={{ bg: active === s.id ? 'gray.800' : 'gray.50' }}
+              onClick={() => go(s.id)}
+              aria-current={active === s.id ? 'true' : undefined}
+            >
+              {s.label}
+            </Button>
+          ))}
+        </HStack>
+      </Box>
     </Box>
   )
 }

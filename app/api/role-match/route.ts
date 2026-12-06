@@ -69,12 +69,13 @@ ${jobAd}
 HOW TO ANSWER
 - First decide if the text is really a job ad or role description for a design/product/UX-adjacent role. If it is not a job ad at all, set is_job_ad=false and leave the other fields short.
 - fit: one of strong, good, stretch, exploratory. Be honest: a role that needs skills, seniority or a domain the facts do not show is not "strong".
-- headline: one sentence, first person, in the candidate's tone. No hype.
-- summary: 3-4 sentences, first person. Anchor it in 1-2 short quotes from the ad (max 8 words each, wrapped as **"quote"**). Tie each claim to a named experience or project from the facts.
-- strengths: exactly 3 bullets, concrete, each tied to something in the facts.
-- project_id: the id of the ONE project from the facts that is the best evidence, and project_reason: one sentence on why.
-- gaps: 0-2 honest gaps (missing skills, domain, seniority, location or on-site requirements vs his remote preference). Never invent experience to close a gap.
-- next_step: one inviting closing line in his voice (an invitation, not an application). Use the consulting phrasing if the ad is a consulting/contract role.
+- Keep everything short and easy to skim. A recruiter should get it in 20 seconds.
+- headline: one sentence, max 14 words, first person, in the candidate's tone. No hype.
+- summary: 2 sentences, max 45 words in total, first person. Quote the ad once (max 6 words, wrapped as **"quote"**) and tie it to a named experience or project from the facts.
+- strengths: exactly 3 items. Each item is "**Short label** – one short sentence", max 16 words, tied to something in the facts.
+- project_id: the id of the ONE project from the facts that is the best evidence, and project_reason: one sentence, max 18 words, on why.
+- gaps: 0-2 honest gaps, max 16 words each (missing skills, domain, seniority, location or on-site requirements vs his remote preference). Never invent experience to close a gap.
+- next_step: one inviting closing line in his voice, max 16 words (an invitation, not an application). Use the consulting phrasing if the ad is a consulting/contract role.
 - Never claim tools, domains, employers, years or results that are not in the facts. Do not use phrases from rules.ban_phrases or tone.guardrails.avoid.
 - Write in the same language as the job ad (English or Swedish).`
 }
@@ -105,10 +106,15 @@ async function callGemini(model: string, prompt: string) {
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.4,
           maxOutputTokens: 2048,
           responseMimeType: 'application/json',
           responseSchema: schema,
+          // Gemini 3 thinks at "high" by default, which made answers take many
+          // seconds. This task is short and grounded, so low thinking is enough.
+          // Gemini 3 should keep its default temperature (1.0).
+          ...(model.startsWith('gemini-3')
+            ? { thinkingConfig: { thinkingLevel: 'low' } }
+            : { temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } }),
         },
       }),
       signal: AbortSignal.timeout(45000),

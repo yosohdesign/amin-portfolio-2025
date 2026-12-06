@@ -24,7 +24,12 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
         role="group"
         tabIndex={0}
         aria-label={`${title}, open case study`}
-        onClick={onClick}
+        onClick={(e: React.MouseEvent<HTMLElement>) => {
+          // Mouse clicks shouldn't leave a focus ring on the card after the
+          // case study closes; keyboard users keep focus where they were.
+          if (e.detail > 0) e.currentTarget.blur()
+          onClick?.()
+        }}
         onKeyDown={(e: React.KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
