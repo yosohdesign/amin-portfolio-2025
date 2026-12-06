@@ -71,7 +71,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
       >
         <Box
           bg="white"
-          borderRadius="xl"
+          borderRadius="2xl"
           border="1px solid"
           borderColor="gray.200"
           px={{ base: 3, md: 4 }}
@@ -86,7 +86,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
               <Link
                 href="#projects"
                 color="gray.600"
-                _hover={{ color: 'gray.800' }}
+                _hover={{ color: 'gray.900', textDecoration: 'none' }}
                 fontWeight="medium"
                 fontSize={{ base: 'md', md: 'md' }}
                 onClick={(e) => {
@@ -99,7 +99,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
               <Link
                 href="#process"
                 color="gray.600"
-                _hover={{ color: 'gray.800' }}
+                _hover={{ color: 'gray.900', textDecoration: 'none' }}
                 fontWeight="medium"
                 fontSize={{ base: 'md', md: 'md' }}
                 onClick={(e) => {
@@ -113,7 +113,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
               <Link
                 href="#about"
                 color="gray.600"
-                _hover={{ color: 'gray.800' }}
+                _hover={{ color: 'gray.900', textDecoration: 'none' }}
                 fontWeight="medium"
                 fontSize={{ base: 'md', md: 'md' }}
                 onClick={(e) => {
@@ -135,7 +135,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
               variant="solid"
               bg="gray.900"
               color="white"
-              _hover={{ bg: 'gray.800', transform: 'translateY(-1px)' }}
+              _hover={{ bg: 'gray.700', transform: 'translateY(-1px)' }}
               transition="all 0.2s"
               borderRadius="lg"
               px={{ base: 4, md: 6 }}
@@ -171,11 +171,13 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
       pointerEvents={isFloating ? "auto" : "none"}
     >
       <Box
-        bg="white"
-        borderRadius="xl"
-        boxShadow="0 2px 8px rgba(0, 0, 0, 0.06)"
+        bg="rgba(255, 255, 255, 0.72)"
+        backdropFilter="saturate(180%) blur(16px)"
+        sx={{ WebkitBackdropFilter: 'saturate(180%) blur(16px)' }}
+        borderRadius="2xl"
+        boxShadow="0 8px 24px -8px rgba(15, 23, 42, 0.12)"
         border="1px solid"
-        borderColor="gray.200"
+        borderColor="blackAlpha.100"
         px={{ base: 4, md: 4 }}
         py={{ base: 3, md: 3 }}
         display="inline-flex"
@@ -189,7 +191,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
             <Link
               href="#projects"
               color="gray.600"
-              _hover={{ color: 'gray.800' }}
+              _hover={{ color: 'gray.900', textDecoration: 'none' }}
               fontWeight="medium"
               whiteSpace="nowrap"
               fontSize={{ base: 'md', md: 'md' }}
@@ -203,7 +205,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
             <Link
               href="#process"
               color="gray.600"
-              _hover={{ color: 'gray.800' }}
+              _hover={{ color: 'gray.900', textDecoration: 'none' }}
               fontWeight="medium"
               whiteSpace="nowrap"
               fontSize={{ base: 'md', md: 'md' }}
@@ -218,7 +220,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
             <Link
               href="#about"
               color="gray.600"
-              _hover={{ color: 'gray.800' }}
+              _hover={{ color: 'gray.900', textDecoration: 'none' }}
               fontWeight="medium"
               whiteSpace="nowrap"
               fontSize={{ base: 'md', md: 'md' }}
@@ -241,7 +243,7 @@ export default function FloatingNavbar({ isHero = false }: FloatingNavbarProps) 
             variant="solid"
             bg="gray.900"
             color="white"
-            _hover={{ bg: 'gray.800', transform: 'translateY(-1px)' }}
+            _hover={{ bg: 'gray.700', transform: 'translateY(-1px)' }}
             transition="all 0.2s"
             borderRadius="lg"
             px={{ base: 4, md: 6 }}

@@ -19,100 +19,62 @@ import {
   Button,
   VStack,
   Text,
-  Spinner,
   HStack,
   Box,
   Heading,
   Skeleton,
-  Icon,
   useBreakpointValue,
-  Input,
   IconButton,
-  Tooltip,
   Badge,
 } from '@chakra-ui/react'
-import { useState, useRef } from 'react'
-import { MatchOutput, AnalysisResult } from '@/lib/gemini-ai'
-import profileData from '@/profile.json'
+import { useState, useRef, Fragment } from 'react'
 import { FiUpload, FiX } from 'react-icons/fi'
-import Tesseract from 'tesseract.js'
+import { ArrowRight, Sparkle, Check } from '@phosphor-icons/react'
+import type { RoleMatchResult, RoleMatchError, FitLevel } from '@/lib/role-match-types'
 
-// Simple markdown renderer for bold quotes
-const MarkdownText = ({ children }: { children: string }) => {
-  if (!children) return null
-  
-  // Split by bold markers and render accordingly
-  const parts = children.split(/(\*\*[^*]+\*\*)/g)
-  
+const CONTACT_EMAIL = 'yosoh.amin@gmail.com'
+const MIN_CHARS = 250
+
+const FIT_META: Record<FitLevel, { label: string; color: string; bg: string; steps: number }> = {
+  strong: { label: 'Strong match', color: 'green.700', bg: 'green.50', steps: 4 },
+  good: { label: 'Good match', color: 'blue.700', bg: 'blue.50', steps: 3 },
+  stretch: { label: 'Stretch', color: 'orange.700', bg: 'orange.50', steps: 2 },
+  exploratory: { label: 'Exploratory', color: 'gray.700', bg: 'gray.100', steps: 1 },
+}
+
+const ERROR_COPY: Record<RoleMatchError, string> = {
+  too_short: 'Paste the full job ad, including the requirements or responsibilities. A few keywords are not enough for a fair read.',
+  not_a_job_ad: "That doesn't look like a job ad. Paste the role description and I'll take a look.",
+  rate_limited: "You've run a few analyses already. Give it a little while, or just email me about the role.",
+  quota: 'The AI analysis has hit its limit for today. Email me the role and I’ll reply personally.',
+  unavailable: 'The AI analysis is unavailable right now. Email me the role and I’ll reply personally.',
+  bad_request: 'Something went wrong with that request. Please try again.',
+  network: 'Connection problem. Check your internet and try again.',
+}
+
+// Renders **bold** segments from the model output.
+function RichText({ children }: { children: string }) {
+  const parts = (children || '').split(/(\*\*[^*]+\*\*)/g)
   return (
     <>
-      {parts.map((part, index) => {
-        if (part.startsWith('**') && part.endsWith('**')) {
-          // Bold text - remove the ** markers and render as bold
-          const boldText = part.slice(2, -2)
-          return (
-            <Text as="span" key={index} fontWeight="bold" color="gray.800">
-              {boldText}
-            </Text>
-          )
-        } else {
-          // Regular text
-          return <Text as="span" key={index}>{part}</Text>
-        }
-      })}
+      {parts.map((part, i) =>
+        part.startsWith('**') && part.endsWith('**') ? (
+          <Text as="span" key={i} fontWeight="semibold" color="gray.900">
+            {part.slice(2, -2)}
+          </Text>
+        ) : (
+          <Fragment key={i}>{part}</Fragment>
+        )
+      )}
     </>
   )
 }
 
-// Custom validation message component
-const ValidationMessage = ({ message, type = 'warning' }: { message: string; type?: 'warning' | 'error' | 'info' }) => {
-  const getColors = () => {
-    switch (type) {
-      case 'error':
-        return {
-          bg: 'red.50',
-          border: 'red.200',
-          icon: 'red.500',
-          text: 'red.800',
-          iconBg: 'red.100'
-        }
-      case 'info':
-        return {
-          bg: 'blue.50',
-          border: 'blue.200',
-          icon: 'blue.500',
-          text: 'blue.800',
-          iconBg: 'blue.100'
-        }
-      default: // warning
-        return {
-          bg: 'amber.50',
-          border: 'amber.200',
-          icon: 'amber.500',
-          text: 'amber.800',
-          iconBg: 'amber.100'
-        }
-    }
-  }
-  
-  const colors = getColors()
-  
-  // Match modal/drawer typography
-  const fontSize = useBreakpointValue({ base: 'sm', lg: 'md' })
-  
+function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <Box
-      bg={colors.bg}
-      borderRadius="lg"
-      p={4}
-      position="relative"
-    >
-      <Box>
-        <Text fontSize={fontSize} color="gray.600" lineHeight="1.6" fontWeight="normal">
-          {message}
-        </Text>
-      </Box>
-    </Box>
+    <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.08em" textTransform="uppercase" color="gray.500" mb={3}>
+      {children}
+    </Text>
   )
 }
 
@@ -122,878 +84,430 @@ interface RoleMatcherModalProps {
 }
 
 export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalProps) {
-  const [jobRequirements, setJobRequirements] = useState('')
+  const [jobAd, setJobAd] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [matchResult, setMatchResult] = useState<AnalysisResult | null>(null)
-  const [showResults, setShowResults] = useState(false)
-  const [validationMessage, setValidationMessage] = useState('')
+  const [loadingStep, setLoadingStep] = useState(0)
+  const [result, setResult] = useState<RoleMatchResult | null>(null)
+  const [error, setError] = useState<RoleMatchError | null>(null)
+  const [fileMessage, setFileMessage] = useState('')
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [isProcessingFile, setIsProcessingFile] = useState(false)
-  const [extractedText, setExtractedText] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
-  
-  // Use drawer on mobile, modal on desktop
+
   const isMobile = useBreakpointValue({ base: true, lg: false })
+
+  const extractText = async (file: File): Promise<string> => {
+    if (file.type === 'text/plain') return file.text()
+
+    if (file.type === 'application/pdf') {
+      const pdfjsLib = await import('pdfjs-dist')
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise
+      let text = ''
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i)
+        const content = await page.getTextContent()
+        text += content.items.map((item: any) => item.str ?? '').join(' ') + '\n'
+      }
+      return text.trim()
+    }
+
+    // Images: OCR, loaded only when someone actually uploads a screenshot.
+    const { default: Tesseract } = await import('tesseract.js')
+    const out = await Tesseract.recognize(file, 'eng')
+    return out.data.text.trim()
+  }
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
 
-    // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf', 'text/plain']
-    if (!allowedTypes.includes(file.type)) {
-      setValidationMessage('Please upload a valid file type: JPG, PNG, PDF, or TXT')
+    const allowed = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf', 'text/plain']
+    if (!allowed.includes(file.type)) {
+      setFileMessage('Upload a PDF, TXT, JPG or PNG.')
       return
     }
-
-    // Validate file size (max 10MB)
     if (file.size > 10 * 1024 * 1024) {
-      setValidationMessage('File size must be less than 10MB')
+      setFileMessage('The file must be smaller than 10 MB.')
       return
     }
 
     setUploadedFile(file)
-    setValidationMessage('')
+    setFileMessage('')
+    setError(null)
     setIsProcessingFile(true)
-
     try {
-      let text = ''
-      
-      if (file.type === 'text/plain') {
-        // Handle text files
-        text = await file.text()
-        console.log('Text file processed:', text.substring(0, 100))
-      } else if (file.type.startsWith('image/')) {
-        // Extract text from images using OCR
-        try {
-          const result = await Tesseract.recognize(file, 'eng', {
-            logger: m => console.log(m)
-          })
-          text = result.data.text.trim()
-          console.log('Image OCR completed, extracted text length:', text.length)
-          
-          if (!text || text.trim().length === 0) {
-            text = `[Image uploaded: ${file.name}]\n\nNo text could be extracted from this image. Please describe the job requirements manually.`
-          }
-        } catch (ocrError) {
-          console.error('OCR processing error:', ocrError)
-          text = `[Image uploaded: ${file.name}]\n\nOCR processing failed. Please describe the job requirements manually.`
-        }
-      } else if (file.type === 'application/pdf') {
-        try {
-          // For PDFs, we'll extract text using browser APIs
-          const arrayBuffer = await file.arrayBuffer()
-          const pdfjsLib = await import('pdfjs-dist')
-          
-          // Set up PDF.js worker
-          if (typeof window !== 'undefined' && 'Worker' in window) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`
-          }
-          
-          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-          let fullText = ''
-          
-          for (let i = 1; i <= pdf.numPages; i++) {
-            const page = await pdf.getPage(i)
-            const textContent = await page.getTextContent()
-            const pageText = textContent.items.map((item: any) => item.str).join(' ')
-            fullText += pageText + '\n'
-          }
-          
-          text = fullText.trim()
-          console.log('PDF processed, pages:', pdf.numPages, 'text length:', text.length)
-          
-          if (!text || text.trim().length === 0) {
-            text = `[PDF uploaded: ${file.name}]\n\nNo text could be extracted from this PDF. Please copy and paste the job requirements manually.`
-          }
-        } catch (pdfError) {
-          console.error('PDF processing error:', pdfError)
-          text = `[PDF uploaded: ${file.name}]\n\nPDF processing failed. Please copy and paste the job requirements manually.`
-        }
+      const text = await extractText(file)
+      if (!text) {
+        setFileMessage("I couldn't read any text from that file. Paste the job ad instead.")
+      } else {
+        setJobAd(text)
       }
-
-      console.log('Final extracted text:', text.substring(0, 200))
-      setExtractedText(text)
-      setJobRequirements(text)
-      setIsProcessingFile(false)
-    } catch (error) {
-      console.error('File processing error:', error)
-      setValidationMessage('Error processing file. Please try again or paste the text manually.')
-      setIsProcessingFile(false)
+    } catch (e) {
+      console.error('File processing error:', e)
+      setFileMessage("I couldn't read that file. Paste the job ad instead.")
       setUploadedFile(null)
+    } finally {
+      setIsProcessingFile(false)
     }
   }
 
-  const handleRemoveFile = () => {
+  const resetFile = () => {
     setUploadedFile(null)
-    setExtractedText('')
-    setJobRequirements('')
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
+    setFileMessage('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const handleAnalyze = async () => {
-    if (!jobRequirements.trim()) {
-      setValidationMessage('Please enter job requirements to analyze.')
+    if (jobAd.trim().length < MIN_CHARS) {
+      setError('too_short')
       return
     }
-
-    // Frontend validation guard
-    const isLowQuality = (txt: string) => {
-      const minChars = 200 // reduced from 220
-      const cueWords = [
-        "requirements", "responsibilities", "about the role", "what you'll do", 
-        "what you will do", "about you", "qualifications", "we're looking for", 
-        "must have", "nice to have"
-      ]
-      
-      // Case-insensitive regex that allows variations
-      const cueRegex = new RegExp(cueWords.join('|'), 'i')
-      const hasCueWords = cueRegex.test(txt)
-      
-      // Count how many criteria are met
-      let criteriaMet = 0
-      if (txt.trim().length >= minChars) criteriaMet++
-      if ((txt.match(/\n/g)?.length ?? 0) >= 2) criteriaMet++
-      if (hasCueWords) criteriaMet++
-      
-      // Pass if ANY TWO criteria are met
-      return criteriaMet < 2
-    }
-
-    if (isLowQuality(jobRequirements)) {
-      setValidationMessage(
-        'Please paste the full job description (8–12 requirement bullets or a detailed role section). Short keywords or vague text aren\'t enough for meaningful analysis.'
-      )
-      return
-    }
-
-    setValidationMessage('')
+    setError(null)
     setIsAnalyzing(true)
-    setShowResults(false)
-
+    setLoadingStep(0)
+    const timers = [setTimeout(() => setLoadingStep(1), 900), setTimeout(() => setLoadingStep(2), 2600)]
     try {
-      // Import the Gemini service dynamically to avoid build issues
-      const { default: geminiService } = await import('@/lib/gemini-ai')
-      const result = await geminiService.analyzeJobWithCV(jobRequirements, profileData)
-      
-      // Check if this is a validation message or successful analysis
-      if ('validation_message' in result) {
-        // This is a validation error - show it and don't proceed to results
-        setValidationMessage(result.validation_message)
-        setShowResults(false)
+      const res = await fetch('/api/role-match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobAd }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError((data?.error as RoleMatchError) || 'unavailable')
       } else {
-        // This is a successful analysis - show results
-        setMatchResult(result)
-        setShowResults(true)
+        setResult(data as RoleMatchResult)
       }
-    } catch (error) {
-      console.error('Analysis error:', error)
-      
-      // Enhanced error handling with specific messages
-      const errorMessage = getErrorMessage(error)
-      setValidationMessage(errorMessage)
+    } catch {
+      setError('network')
     } finally {
+      timers.forEach(clearTimeout)
       setIsAnalyzing(false)
     }
   }
 
-  // Type guard to check if result is a successful analysis
-  const isSuccessfulAnalysis = (result: AnalysisResult): result is MatchOutput => {
-    return 'quick_take' in result && 'summary' in result && 'strengths' in result
-  }
-
   const handleClose = () => {
-    setJobRequirements('')
-    setMatchResult(null)
-    setShowResults(false)
-    setValidationMessage('')
-    setUploadedFile(null)
-    setExtractedText('')
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
+    setJobAd('')
+    setResult(null)
+    setError(null)
+    resetFile()
     onClose()
   }
 
-  // Enhanced error message handling
-  const getErrorMessage = (error: any): string => {
-    const errorStr = String(error?.message || error || '')
-    
-    // Rate limiting and quota issues
-    if (errorStr.includes('429') || errorStr.includes('quota') || errorStr.includes('Quota')) {
-      return 'Daily AI analysis limit reached. Please try again tomorrow or contact me directly for a manual analysis.'
-    }
-    
-    // API key issues
-    if (errorStr.includes('API_KEY') || errorStr.includes('authentication') || errorStr.includes('unauthorized')) {
-      return 'Service temporarily unavailable. Please try again later or contact me directly.'
-    }
-    
-    // Model/service unavailable
-    if (errorStr.includes('model') || errorStr.includes('unavailable') || errorStr.includes('not found')) {
-      return 'AI service temporarily unavailable. I\'ll analyze manually - please contact me directly!'
-    }
-    
-    // Network/connection issues
-    if (errorStr.includes('network') || errorStr.includes('fetch') || errorStr.includes('connection')) {
-      return 'Connection problem. Please check your internet and try again.'
-    }
-    
-    // JSON parsing issues
-    if (errorStr.includes('JSON') || errorStr.includes('parse')) {
-      return 'AI response format error. Please try again or contact me for manual analysis.'
-    }
-    
-    // Default fallback
-    return 'Something went wrong with the AI analysis. Please try again or contact me directly for a manual review.'
+  const mailto = (subject: string, body: string) =>
+    window.open(`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`)
+
+  const emailAboutRole = () => {
+    const role = result?.roleTitle ? ` – ${result.roleTitle}` : ''
+    mailto(
+      `Role match${role}`,
+      `Hi Amin,\n\nI ran a role match on your portfolio${result?.roleTitle ? ` for the ${result.roleTitle} role` : ''} and would like to talk.\n\n`
+    )
   }
 
-  // Determine error alert status based on message content
-  const getErrorStatus = (message: string): 'warning' | 'error' | 'info' => {
-    if (message.includes('Daily AI analysis limit reached') || message.includes('AI service temporarily unavailable')) {
-      return 'error'
-    }
-    if (message.includes('Connection problem') || message.includes('Service temporarily unavailable')) {
-      return 'warning'
-    }
-    return 'info'
+  const emailManual = () =>
+    mailto(
+      'Role match request',
+      `Hi Amin,\n\nThe role match on your site wasn't available, so here is the role:\n\n${jobAd.slice(0, 1500)}\n`
+    )
+
+  const openCase = () => {
+    const title = result?.project.title
+    handleClose()
+    if (title) setTimeout(() => window.dispatchEvent(new CustomEvent('open-project', { detail: title })), 350)
   }
 
+  const showManualContact = error === 'quota' || error === 'unavailable' || error === 'rate_limited'
+  const charCount = jobAd.trim().length
 
-
-    // Shared content component to avoid duplication
-  const renderContent = () => (
-    <>
-      {!showResults ? (
-        /* Input State */
-        <VStack spacing={6} align="stretch" flex="1" justify="center">
-          {!isMobile && (
-            <Box 
-              minH="400px"
-              display="flex" 
-              flexDirection="column"
+  // ---------- Views ----------
+  const LOADING_STEPS = ['Reading the job ad', 'Comparing it with my experience', 'Writing a short summary']
+  const loadingView = (
+    <VStack spacing={4} align="stretch" py={6} aria-live="polite" aria-busy>
+      {LOADING_STEPS.map((label, i) => {
+        const state = i < loadingStep ? 'done' : i === loadingStep ? 'active' : 'todo'
+        return (
+          <HStack key={label} spacing={3} opacity={state === 'todo' ? 0.4 : 1} transition="opacity 0.3s">
+            <Box
+              w="20px"
+              h="20px"
+              borderRadius="full"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              bg={state === 'done' ? 'gray.900' : 'transparent'}
+              border="1.5px solid"
+              borderColor={state === 'todo' ? 'gray.300' : 'gray.900'}
+              color="white"
+              flexShrink={0}
             >
-              <VStack spacing={6} align="stretch" flex="1" justify="center">
-                {isAnalyzing ? (
-                  <VStack spacing={6} justify="center" align="stretch" flex="1">
-                    {/* Comprehensive loading skeleton */}
-                    <VStack spacing={6} align="stretch" w="full">
-                      {/* Quick take section */}
-                      <Box>
-                        <Skeleton height="24px" width="120px" borderRadius="md" mb={4} />
-                        <VStack spacing={3} align="stretch">
-                          <Skeleton height="16px" width="100%" borderRadius="md" />
-                          <Skeleton height="16px" width="90%" borderRadius="md" />
-                          <Skeleton height="16px" width="75%" borderRadius="md" />
-                        </VStack>
-                      </Box>
-                      
-                      {/* Summary section */}
-                      <Box>
-                        <Skeleton height="24px" width="80px" borderRadius="md" mb={4} />
-                        <VStack spacing={3} align="stretch">
-                          <Skeleton height="16px" width="100%" borderRadius="md" />
-                          <Skeleton height="16px" width="95%" borderRadius="md" />
-                          <Skeleton height="16px" width="85%" borderRadius="md" />
-                          <Skeleton height="16px" width="70%" borderRadius="md" />
-                        </VStack>
-                      </Box>
-                      
-                      {/* Strengths section */}
-                      <Box>
-                        <Skeleton height="24px" width="140px" borderRadius="md" mb={4} />
-                        <VStack spacing={3} align="stretch">
-                          <Skeleton height="16px" width="80%" borderRadius="md" />
-                          <Skeleton height="16px" width="90%" borderRadius="md" />
-                          <Skeleton height="16px" width="65%" borderRadius="md" />
-                        </VStack>
-                      </Box>
-                      
-                      {/* Project section */}
-                      <Box>
-                        <Skeleton height="24px" width="130px" borderRadius="md" mb={4} />
-                        <VStack spacing={3} align="stretch">
-                          <Skeleton height="20px" width="60%" borderRadius="md" />
-                          <Skeleton height="16px" width="85%" borderRadius="md" />
-                        </VStack>
-                      </Box>
-                    </VStack>
-                  </VStack>
-                ) : (
-                  <>
-                    <VStack spacing={4} align="stretch" w="full" flex="1">
-                      {uploadedFile && (
-                        <Box
-                          bg="gray.50"
-                          border="1px solid"
-                          borderColor="gray.200"
-                          borderRadius="lg"
-                          p={4}
-                        >
-                          <HStack spacing={3} align="center" justify="space-between">
-                            <HStack spacing={2} align="center">
-                              <Icon as={FiUpload} color="gray.600" boxSize={5} />
-                              <Text fontSize="sm" color="gray.700" fontWeight="medium">
-                                File uploaded: {uploadedFile.name}
-                                {isProcessingFile && (
-                                  <Text as="span" color="gray.500" ml={2}>
-                                    {uploadedFile.type.startsWith('image/') ? '(Extracting text with OCR...)' : '(Processing...)'}
-                                  </Text>
-                                )}
-                              </Text>
-                            </HStack>
-                            {!isProcessingFile && (
-                              <HStack spacing={2}>
-                                <Tooltip label="Remove file" placement="top">
-                                  <IconButton
-                                    aria-label="Remove file"
-                                    onClick={handleRemoveFile}
-                                    variant="ghost"
-                                    size="md"
-                                    color="gray.500"
-                                    _hover={{ color: 'red.500' }}
-                                    icon={<FiX />}
-                                  />
-                                </Tooltip>
-                              </HStack>
-                            )}
-                          </HStack>
-                        </Box>
-                      )}
-                      <Textarea
-                        placeholder={
-                          isProcessingFile 
-                            ? "Processing file... Please wait"
-                            : uploadedFile 
-                              ? "Text extracted from file (you can edit this)"
-                              : "Paste your job requirements here..."
-                        }
-                        value={jobRequirements}
-                        onChange={(e) => setJobRequirements(e.target.value)}
-                        size="lg"
-                        borderRadius="lg"
-                        rows={12}
-                        fontSize="md"
-                        resize="vertical"
-                        border="1px solid"
-                        borderColor="gray.300"
-                        _focus={{
-                          borderColor: 'blue.500',
-                          boxShadow: '0 0 0 1px var(--chakra-colors-blue-500)'
-                        }}
-                        flex="1"
-                        minH="200px"
-                        isDisabled={isProcessingFile}
-                      />
-                      
-                      {/* Validation Message */}
-                      {validationMessage && (
-                        <VStack spacing={3} align="stretch">
-                          <ValidationMessage 
-                            message={validationMessage}
-                            type={getErrorStatus(validationMessage)}
-                          />
-                          
-                          {/* Action button for critical errors */}
-                          {(validationMessage.includes('Daily AI analysis limit reached') || 
-                            validationMessage.includes('AI service temporarily unavailable')) && (
-                            <Button
-                              onClick={() => {
-                                const subject = 'Manual Role Analysis Request'
-                                const body = `Hi Amin,\n\nI tried to use your AI role matcher but it's currently unavailable.\n\nJob requirements: ${jobRequirements.slice(0, 300)}...\n\nCould you analyze this manually for me?`
-                                const mailtoLink = `mailto:yosoh.amin@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-                                window.open(mailtoLink)
-                              }}
-                              size="md"
-                              variant="outline"
-                              colorScheme="blue"
-                            >
-                              Contact me for manual analysis
-                            </Button>
-                          )}
-                        </VStack>
-                      )}
-                    </VStack>
-                  </>
-                )}
-              </VStack>
+              {state === 'done' && <Check size={11} weight="bold" />}
+              {state === 'active' && <Box className="rm-pulse" w="6px" h="6px" borderRadius="full" bg="gray.900" />}
             </Box>
-          )}
-          {isMobile && (
-            <VStack spacing={6} align="stretch" flex="1" justify="center">
-              {isAnalyzing ? (
-                <VStack spacing={6} justify="center" align="stretch" flex="1">
-                  {/* Comprehensive loading skeleton */}
-                  <VStack spacing={6} align="stretch" w="full">
-                    {/* Quick take section */}
-                    <Box>
-                      <Skeleton height="24px" width="120px" borderRadius="md" mb={4} />
-                      <VStack spacing={3} align="stretch">
-                        <Skeleton height="16px" width="100%" borderRadius="md" />
-                        <Skeleton height="16px" width="90%" borderRadius="md" />
-                        <Skeleton height="16px" width="75%" borderRadius="md" />
-                      </VStack>
-                    </Box>
-                    
-                    {/* Summary section */}
-                    <Box>
-                      <Skeleton height="24px" width="80px" borderRadius="md" mb={4} />
-                      <VStack spacing={3} align="stretch">
-                        <Skeleton height="16px" width="100%" borderRadius="md" />
-                        <Skeleton height="16px" width="95%" borderRadius="md" />
-                        <Skeleton height="16px" width="85%" borderRadius="md" />
-                        <Skeleton height="16px" width="70%" borderRadius="md" />
-                      </VStack>
-                    </Box>
-                    
-                    {/* Strengths section */}
-                    <Box>
-                      <Skeleton height="24px" width="140px" borderRadius="md" mb={4} />
-                      <VStack spacing={3} align="stretch">
-                        <Skeleton height="16px" width="80%" borderRadius="md" />
-                        <Skeleton height="16px" width="90%" borderRadius="md" />
-                        <Skeleton height="16px" width="65%" borderRadius="md" />
-                        <Skeleton height="16px" width="75%" borderRadius="md" />
-                      </VStack>
-                    </Box>
-                    
-                    {/* Project section */}
-                    <Box>
-                      <Skeleton height="24px" width="130px" borderRadius="md" mb={4} />
-                      <VStack spacing={3} align="stretch">
-                        <Skeleton height="20px" width="60%" borderRadius="md" />
-                        <Skeleton height="16px" width="85%" borderRadius="md" />
-                      </VStack>
-                    </Box>
-                  </VStack>
-                </VStack>
-              ) : (
-                <>
-                  <VStack spacing={4} align="stretch" w="full" flex="1">
-                    {uploadedFile && (
-                      <Box
-                        bg="gray.50"
-                        border="1px solid"
-                        borderColor="gray.200"
-                        borderRadius="lg"
-                        p={4}
-                      >
-                        <HStack spacing={3} align="center" justify="space-between">
-                          <HStack spacing={2} align="center">
-                            <Icon as={FiUpload} color="gray.600" boxSize={5} />
-                            <Text fontSize="sm" color="gray.700" fontWeight="medium">
-                              File uploaded: {uploadedFile.name}
-                              {isProcessingFile && (
-                                <Text as="span" color="gray.500" ml={2}>
-                                  {uploadedFile.type.startsWith('image/') ? '(Extracting text with OCR...)' : '(Processing...)'}
-                                </Text>
-                              )}
-                            </Text>
-                          </HStack>
-                          {!isProcessingFile && (
-                            <HStack spacing={2}>
-                              <Tooltip label="Remove file" placement="top">
-                                <IconButton
-                                  aria-label="Remove file"
-                                  onClick={handleRemoveFile}
-                                  variant="ghost"
-                                  size="md"
-                                  color="gray.500"
-                                  _hover={{ color: 'red.500' }}
-                                  icon={<FiX />}
-                                />
-                              </Tooltip>
-                            </HStack>
-                          )}
-                        </HStack>
-                      </Box>
-                    )}
-                    <Textarea
-                      placeholder={
-                        isProcessingFile 
-                          ? "Processing file... Please wait"
-                          : uploadedFile 
-                            ? "Text extracted from file (you can edit this)"
-                            : "Paste your job requirements here..."
-                      }
-                      value={jobRequirements}
-                      onChange={(e) => setJobRequirements(e.target.value)}
-                      size="lg"
-                      borderRadius="lg"
-                      rows={12}
-                      fontSize="md"
-                      resize="vertical"
-                      border="1px solid"
-                      borderColor="gray.300"
-                      _focus={{
-                        borderColor: 'blue.500',
-                        boxShadow: '0 0 0 1px var(--chakra-colors-blue-500)'
-                      }}
-                      flex="1"
-                      minH="200px"
-                      isDisabled={isProcessingFile}
-                    />
-                    
-                    {/* Validation Message */}
-                    {validationMessage && (
-                      <VStack spacing={3} align="stretch">
-                        <ValidationMessage 
-                          message={validationMessage}
-                          type={getErrorStatus(validationMessage)}
-                        />
-                        
-                        {/* Action button for critical errors */}
-                        {(validationMessage.includes('Daily AI analysis limit reached') || 
-                          validationMessage.includes('AI service temporarily unavailable')) && (
-                          <Button
-                            onClick={() => {
-                              const subject = 'Manual Role Analysis Request'
-                              const body = `Hi Amin,\n\nI tried to use your AI role matcher but it's currently unavailable.\n\nJob requirements: ${jobRequirements.slice(0, 300)}...\n\nCould you analyze this manually for me?`
-                              const mailtoLink = `mailto:yosoh.amin@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-                              window.open(mailtoLink)
-                            }}
-                            size="md"
-                            variant="outline"
-                            colorScheme="blue"
-                          >
-                            Contact me for manual analysis
-                          </Button>
-                        )}
-                      </VStack>
-                    )}
-                  </VStack>
-                </>
-              )}
-            </VStack>
-          )}
-        </VStack>
-      ) : (
-        /* Results State */
-        <VStack spacing={7} align="stretch" flex="1" justify="start">
-          {/* Check for validation message first */}
-          {matchResult && 'validation_message' in matchResult ? (
-            <VStack spacing={6} justify="center" align="center" flex="1" py={6}>
-              <ValidationMessage 
-                message={matchResult.validation_message}
-                type="warning"
-              />
-            </VStack>
-          ) : matchResult && isSuccessfulAnalysis(matchResult) ? (
-            <>
-              {!isMobile ? (
-                <Box 
-                  minH="400px"
-                  overflow="auto"
-                >
-                  <VStack spacing={7} align="stretch" py={6}>
-                    {/* Quick Take */}
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Quick take
-                      </Text>
-                      <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                        {(matchResult as MatchOutput).quick_take}
-                      </Text>
-                    </Box>
-
-                    {/* Summary */}
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Summary
-                      </Text>
-                      <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                        <MarkdownText>{(matchResult as MatchOutput).summary}</MarkdownText>
-                      </Text>
-                    </Box>
-
-                    {/* Strengths */}
-                    {(matchResult as MatchOutput).strengths.length > 0 && (
-                      <Box>
-                        <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                          Matching strengths
-                        </Text>
-                        <VStack spacing={2} align="start">
-                          {(matchResult as MatchOutput).strengths.map((strength: string, index: number) => (
-                            <Text key={index} color="gray.700" fontSize="md">
-                              • <MarkdownText>{strength}</MarkdownText>
-                            </Text>
-                          ))}
-                        </VStack>
-                      </Box>
-                    )}
-
-                    {/* Project */}
-                    {(matchResult as MatchOutput).project && (
-                      <Box>
-                        <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                          Reference project
-                        </Text>
-                        <Box>
-                          <Text fontWeight="medium" color="gray.800" fontSize="md" mb={1}>
-                            {(matchResult as MatchOutput).project.title}
-                          </Text>
-                          <Text color="gray.700" fontSize="md">
-                            <MarkdownText>{(matchResult as MatchOutput).project.line}</MarkdownText>
-                          </Text>
-                        </Box>
-                      </Box>
-                    )}
-
-                    {/* Gaps - Where I'd Grow */}
-                    {(matchResult as MatchOutput).gaps && (matchResult as MatchOutput).gaps!.length > 0 && (
-                      <Box>
-                        <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                          Where I'd Grow
-                        </Text>
-                        <VStack spacing={2} align="start">
-                          {(matchResult as MatchOutput).gaps!.map((gap: string, index: number) => (
-                            <Text key={index} color="gray.700" fontSize="md">
-                              • {gap}
-                            </Text>
-                          ))}
-                        </VStack>
-                      </Box>
-                    )}
-
-                    {/* Closing Line */}
-                    {(matchResult as MatchOutput).closing && (
-                      <Box>
-                        <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                          Next steps
-                        </Text>
-                        <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                          {(matchResult as MatchOutput).closing}
-                        </Text>
-                      </Box>
-                    )}
-                  </VStack>
-                </Box>
-              ) : (
-                <VStack spacing={7} align="stretch" py={6}>
-                  {/* Quick Take */}
-                  <Box>
-                    <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                      Quick take
-                    </Text>
-                    <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                      {(matchResult as MatchOutput).quick_take}
-                    </Text>
-                  </Box>
-
-                  {/* Summary */}
-                  <Box>
-                    <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                      Summary
-                    </Text>
-                    <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                      <MarkdownText>{(matchResult as MatchOutput).summary}</MarkdownText>
-                    </Text>
-                  </Box>
-
-                  {/* Strengths */}
-                  {(matchResult as MatchOutput).strengths.length > 0 && (
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Matching strengths
-                      </Text>
-                      <VStack spacing={2} align="start">
-                        {(matchResult as MatchOutput).strengths.map((strength: string, index: number) => (
-                          <Text key={index} color="gray.700" fontSize="md">
-                            • <MarkdownText>{strength}</MarkdownText>
-                          </Text>
-                        ))}
-                      </VStack>
-                    </Box>
-                  )}
-
-                  {/* Project */}
-                  {(matchResult as MatchOutput).project && (
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Reference project
-                      </Text>
-                      <Box>
-                        <Text fontWeight="medium" color="gray.800" fontSize="md" mb={1}>
-                          {(matchResult as MatchOutput).project.title}
-                        </Text>
-                        <Text color="gray.700" fontSize="md">
-                          <MarkdownText>{(matchResult as MatchOutput).project.line}</MarkdownText>
-                        </Text>
-                      </Box>
-                    </Box>
-                  )}
-
-                  {/* Gaps - Where I'd Grow */}
-                  {(matchResult as MatchOutput).gaps && (matchResult as MatchOutput).gaps!.length > 0 && (
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Where I'd Grow
-                      </Text>
-                      <VStack spacing={2} align="start">
-                        {(matchResult as MatchOutput).gaps!.map((gap: string, index: number) => (
-                          <Text key={index} color="gray.700" fontSize="md">
-                            • {gap}
-                          </Text>
-                        ))}
-                      </VStack>
-                    </Box>
-                  )}
-
-                  {/* Closing Line */}
-                  {(matchResult as MatchOutput).closing && (
-                    <Box>
-                      <Text fontWeight="semibold" color="blue.600" fontSize={isMobile ? "md" : "lg"} mb={3}>
-                        Next steps
-                      </Text>
-                      <Text fontSize="md" color="gray.700" lineHeight="1.6">
-                        {(matchResult as MatchOutput).closing}
-                      </Text>
-                    </Box>
-                  )}
-                </VStack>
-              )}
-            </>
-          ) : (
-            <VStack spacing={6} justify="center" align="center" flex="1">
-              <Text color="gray.500" fontSize="md" textAlign="center">
-                No analysis results to display.
-              </Text>
-            </VStack>
-          )}
-        </VStack>
-      )}
-    </>
+            <Text fontSize="md" color={state === 'todo' ? 'gray.500' : 'gray.900'}>
+              {label}
+            </Text>
+          </HStack>
+        )
+      })}
+    </VStack>
   )
 
-  // Shared footer component
-  const renderFooter = () => (
-    <VStack spacing={3} w="full">
-      {!showResults ? (
-        /* File Upload and Analyze Buttons */
-        <HStack spacing={4} w="full">
-          <Button
-            onClick={() => fileInputRef.current?.click()}
-            size={isMobile ? "md" : "lg"}
-            variant="outline"
-            colorScheme="gray"
-            borderColor="gray.300"
-            color="gray.700"
-            _hover={{ 
-              bg: 'gray.50',
-              borderColor: 'gray.400'
-            }}
-            transition="all 0.2s"
-            borderRadius="lg"
-            px={isMobile ? 4 : 8}
-            py={isMobile ? 3 : 4}
-            fontSize={isMobile ? "md" : "lg"}
-            fontWeight="medium"
-            flex={1}
-            leftIcon={<FiUpload />}
-            isDisabled={isProcessingFile}
-          >
-            {uploadedFile ? 'Change file' : 'Upload file'}
-          </Button>
-          <Button
-            onClick={handleAnalyze}
-            isLoading={isAnalyzing}
-            loadingText={isMobile ? "Analyzing" : "Analyzing match"}
-            size={isMobile ? "md" : "lg"}
-            variant="solid"
-            bg="gray.900"
-            color="white"
-            _hover={{ bg: 'gray.800', transform: 'translateY(-1px)' }}
-            transition="all 0.2s"
-            borderRadius="lg"
-            px={isMobile ? 4 : 8}
-            py={isMobile ? 3 : 4}
-            fontSize={isMobile ? "md" : "lg"}
-            fontWeight="medium"
-            flex={1}
-            isDisabled={isAnalyzing}
-          >
-            Analyze match
-          </Button>
+  const inputView = (
+    <VStack spacing={3} align="stretch">
+      <Box
+        border="1px solid"
+        borderColor="gray.200"
+        borderRadius="xl"
+        bg="gray.50"
+        transition="border-color 0.2s, background 0.2s"
+        _focusWithin={{ borderColor: 'gray.400', bg: 'white' }}
+      >
+        <Textarea
+          aria-label="Job ad"
+          placeholder="Paste the job ad here…"
+          value={jobAd}
+          onChange={(e) => {
+            setJobAd(e.target.value)
+            if (error === 'too_short') setError(null)
+          }}
+          rows={isMobile ? 9 : 11}
+          fontSize="md"
+          resize="none"
+          border="none"
+          bg="transparent"
+          px={5}
+          pt={4}
+          _focusVisible={{ boxShadow: 'none' }}
+          isDisabled={isProcessingFile}
+        />
+        <HStack justify="space-between" px={3} pb={3} pt={1}>
+          {uploadedFile ? (
+            <HStack spacing={1} minW={0} pl={2}>
+              <Text fontSize="sm" color="gray.600" noOfLines={1}>
+                {isProcessingFile ? 'Reading ' : ''}
+                {uploadedFile.name}
+                {isProcessingFile ? '…' : ''}
+              </Text>
+              {!isProcessingFile && (
+                <IconButton aria-label="Remove file" icon={<FiX />} size="xs" variant="ghost" onClick={resetFile} />
+              )}
+            </HStack>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              fontWeight="medium"
+              color="gray.600"
+              leftIcon={<FiUpload />}
+              onClick={() => fileInputRef.current?.click()}
+              isDisabled={isAnalyzing}
+            >
+              Upload PDF or image
+            </Button>
+          )}
+          <Text fontSize="xs" color="gray.400" pr={2} flexShrink={0} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {charCount < MIN_CHARS ? `${charCount}/${MIN_CHARS}` : `${charCount}`}
+          </Text>
         </HStack>
-      ) : (
-        /* Action Buttons for Results */
-        <HStack spacing={4} w="full">
-          <Button
-            onClick={() => {
-              setShowResults(false)
-              setMatchResult(null)
-              setValidationMessage('')
-            }}
-            size={isMobile ? "md" : "lg"}
-            variant="outline"
-            colorScheme="gray"
-            borderColor="gray.400"
-            color="gray.800"
-            borderRadius="lg"
-            px={isMobile ? 4 : 8}
-            py={isMobile ? 3 : 4}
-            fontSize={isMobile ? "md" : "lg"}
-            fontWeight="medium"
-            flex={1}
-            _hover={{ 
-              bg: 'gray.50',
-              borderColor: 'gray.500'
-            }}
-          >
-            Try another role
-          </Button>
-          <Button
-            onClick={() => {
-              const subject = 'Role Match Inquiry'
-              const body = `Hi Amin,\n\nI analyzed a role with your portfolio and would like to get in touch.`
-              const mailtoLink = `mailto:yosoh.amin@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-              window.open(mailtoLink)
-            }}
-            size={isMobile ? "md" : "lg"}
-            variant="solid"
-            bg="gray.900"
-            color="white"
-            _hover={{ bg: 'gray.800', transform: 'translateY(-1px)' }}
-            transition="all 0.2s"
-            borderRadius="lg"
-            px={isMobile ? 4 : 8}
-            py={isMobile ? 3 : 4}
-            fontSize={isMobile ? "md" : "lg"}
-            fontWeight="medium"
-            flex={1}
-          >
-            Contact me
-          </Button>
-        </HStack>
+      </Box>
+
+      {(fileMessage || error) && (
+        <Box role="status">
+          <Text fontSize="sm" color={showManualContact ? 'orange.700' : 'gray.600'} lineHeight="1.6">
+            {fileMessage || (error ? ERROR_COPY[error] : '')}
+            {showManualContact && (
+              <Button variant="link" size="sm" ml={1} color="gray.900" textDecoration="underline" onClick={emailManual}>
+                Email me the role
+              </Button>
+            )}
+          </Text>
+        </Box>
       )}
     </VStack>
   )
 
-  // Shared header component
-  const renderHeader = () => (
-    <>
-      <HStack spacing={3} align="center">
-        <Heading size={isMobile ? "md" : "lg"} color="gray.800" fontWeight="normal">
-          Role match analysis
+  // "**Label** – sentence" from the model becomes a bold label and a sentence.
+  const splitPoint = (s: string) => {
+    const m = s.match(/^\*\*([^*]+)\*\*\s*[–—:-]?\s*(.*)$/)
+    return m ? { label: m[1], text: m[2] } : { label: '', text: s }
+  }
+
+  const PointList = ({ items, tone }: { items: string[]; tone: 'match' | 'grow' }) => (
+    <VStack spacing={0} align="stretch" border="1px solid" borderColor="gray.200" borderRadius="xl" overflow="hidden">
+      {items.map((raw, i) => {
+        const { label, text } = splitPoint(raw)
+        return (
+          <HStack key={i} align="start" spacing={3} px={4} py={3.5} borderTop={i ? '1px solid' : 'none'} borderColor="gray.100">
+            <Box
+              mt="2px"
+              flexShrink={0}
+              w="20px"
+              h="20px"
+              borderRadius="full"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              bg={tone === 'match' ? 'green.50' : 'orange.50'}
+              color={tone === 'match' ? 'green.600' : 'orange.500'}
+            >
+              {tone === 'match' ? <Check size={11} weight="bold" /> : <Box w="6px" h="1.5px" bg="currentColor" borderRadius="full" />}
+            </Box>
+            <Box>
+              {label && (
+                <Text fontSize="md" fontWeight="medium" color="gray.900" lineHeight="1.4">
+                  {label}
+                </Text>
+              )}
+              <Text fontSize={label ? 'sm' : 'md'} color="gray.600" lineHeight="1.55" mt={label ? 0.5 : 0}>
+                <RichText>{text}</RichText>
+              </Text>
+            </Box>
+          </HStack>
+        )
+      })}
+    </VStack>
+  )
+
+  const fitMeta = result ? FIT_META[result.fit] : null
+
+  const resultView = result && fitMeta && (
+    <VStack spacing={7} align="stretch" py={1}>
+      {/* Verdict */}
+      <Box bg={fitMeta.bg} borderRadius="2xl" p={{ base: 5, lg: 6 }}>
+        <HStack spacing={3} mb={3} color={fitMeta.color}>
+          <HStack spacing={1} aria-hidden>
+            {[1, 2, 3, 4].map((i) => (
+              <Box key={i} w="18px" h="6px" borderRadius="full" bg={i <= fitMeta.steps ? 'currentColor' : 'blackAlpha.200'} />
+            ))}
+          </HStack>
+          <Text fontSize="sm" fontWeight="semibold">
+            {fitMeta.label}
+          </Text>
+        </HStack>
+        <Heading as="p" fontSize={{ base: 'xl', lg: '2xl' }} fontWeight="normal" lineHeight="1.3" letterSpacing="-0.01em" color="gray.900">
+          {result.headline}
         </Heading>
-        <Badge
-          fontSize={isMobile ? "2xs" : "xs"}
-          px={1.5}
-          py={isMobile ? 0 : 0.5}
-          borderRadius="full"
-          borderWidth="1.5px"
-          color="blue.600"
-          borderColor="blue.600"
-          bg="transparent"
+        <Text fontSize="md" color="gray.700" lineHeight="1.65" mt={3}>
+          <RichText>{result.summary}</RichText>
+        </Text>
+        <Text fontSize="xs" color="gray.500" mt={4}>
+          AI summary based on my CV and case studies.
+        </Text>
+      </Box>
+
+      {result.strengths.length > 0 && (
+        <Box>
+          <SectionLabel>Where I match</SectionLabel>
+          <PointList items={result.strengths} tone="match" />
+        </Box>
+      )}
+
+      {result.gaps.length > 0 && (
+        <Box>
+          <SectionLabel>Where I'd grow</SectionLabel>
+          <PointList items={result.gaps} tone="grow" />
+        </Box>
+      )}
+
+      {result.project.title && (
+        <Box>
+          <SectionLabel>Most relevant case</SectionLabel>
+          <Box
+            as="button"
+            textAlign="left"
+            w="full"
+            onClick={openCase}
+            border="1px solid"
+            borderColor="gray.200"
+            borderRadius="xl"
+            px={4}
+            py={3.5}
+            transition="border-color 0.2s, background 0.2s"
+            _hover={{ borderColor: 'gray.300', bg: 'gray.50' }}
+            role="group"
+          >
+            <HStack justify="space-between" spacing={4}>
+              <Box minW={0}>
+                <Text fontWeight="medium" color="gray.900" fontSize="md">
+                  {result.project.title}
+                </Text>
+                <Text color="gray.600" fontSize="sm" lineHeight="1.5" mt={0.5}>
+                  <RichText>{result.project.reason}</RichText>
+                </Text>
+              </Box>
+              <HStack spacing={1.5} color="gray.500" flexShrink={0} fontSize="sm" transition="color 0.2s" _groupHover={{ color: 'gray.900' }}>
+                <Text as="span" display={{ base: 'none', md: 'inline' }}>
+                  Open case
+                </Text>
+                <ArrowRight size={16} />
+              </HStack>
+            </HStack>
+          </Box>
+        </Box>
+      )}
+
+      {result.nextStep && (
+        <Text fontSize="md" color="gray.700" lineHeight="1.6">
+          {result.nextStep}
+        </Text>
+      )}
+    </VStack>
+  )
+
+  const body = isAnalyzing ? loadingView : result ? resultView : inputView
+
+  const btnSize = isMobile ? 'md' : 'lg'
+  const primary = { bg: 'gray.900', color: 'white', _hover: { bg: 'gray.700' }, borderRadius: 'lg' }
+  const footer = result ? (
+    <VStack spacing={3} w="full">
+      <HStack spacing={3} w="full">
+        <Button
+          size={btnSize}
+          variant="ghost"
+          color="gray.600"
+          onClick={() => {
+            setResult(null)
+            setJobAd('')
+            resetFile()
+          }}
         >
+          Try another role
+        </Button>
+        <Button size={btnSize} flex={1} {...primary} rightIcon={<ArrowRight />} onClick={emailAboutRole}>
+          Let's talk
+        </Button>
+      </HStack>
+    </VStack>
+  ) : (
+    <Button
+      size={btnSize}
+      w="full"
+      {...primary}
+      leftIcon={<Sparkle weight="fill" />}
+      onClick={handleAnalyze}
+      isLoading={isAnalyzing}
+      loadingText="Analyzing"
+      isDisabled={isProcessingFile || charCount === 0}
+    >
+      Analyze match
+    </Button>
+  )
+
+  const header = (
+    <>
+      <HStack spacing={2.5} align="center">
+        <Heading fontSize={isMobile ? 'xl' : '2xl'} color="gray.900" fontWeight="normal" letterSpacing="-0.01em">
+          {result?.roleTitle ? result.roleTitle : 'Role match'}
+        </Heading>
+        <Badge fontSize="2xs" px={1.5} borderRadius="full" borderWidth="1px" color="blue.600" borderColor="blue.200" bg="transparent">
           Beta
         </Badge>
       </HStack>
-      {!showResults && (
-        <Text fontSize={isMobile ? "sm" : "md"} color="gray.600" fontWeight="normal" mt={2}>
-          Paste your job requirements below and I'll analyze how well my profile matches your needs.
+      {!result && !isAnalyzing && (
+        <Text fontSize={isMobile ? 'sm' : 'md'} color="gray.500" fontWeight="normal" mt={1.5}>
+          Paste a job ad and see where I fit, and where I don't.
         </Text>
       )}
     </>
@@ -1001,83 +515,36 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
 
   return (
     <>
-      {/* Hidden file input */}
-      <Input
-        type="file"
-        accept=".jpg, .jpeg, .png, .pdf, .txt"
-        onChange={handleFileUpload}
-        ref={fileInputRef}
-        display="none"
-      />
-      
-      {/* Desktop Modal */}
-      {!isMobile && (
-        <Modal 
-          isOpen={isOpen} 
-          onClose={handleClose} 
-          size="4xl" 
-          scrollBehavior="inside"
-          motionPreset="slideInBottom"
-          isCentered
-        >
-          <ModalOverlay 
-            bg="blackAlpha.300"
-            backdropFilter="blur(10px)"
-            transition="all 0.3s ease-out"
-          />
-          <ModalContent 
-            borderRadius="xl" 
-            mx={4} 
-            maxH="90vh"
-          >
-            <ModalHeader borderBottomWidth={showResults ? "1px" : "0px"} borderColor="gray.200">
-              {renderHeader()}
-            </ModalHeader>
-            <ModalCloseButton size="lg" />
-            
-            <ModalBody display="flex" flexDirection="column" px={6}>
-              {renderContent()}
-            </ModalBody>
+      <input type="file" accept=".jpg,.jpeg,.png,.pdf,.txt" onChange={handleFileUpload} ref={fileInputRef} hidden />
 
-            <ModalFooter borderTopWidth={showResults ? "1px" : "0px"} borderColor="gray.200">
-              {renderFooter()}
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      )}
-
-      {/* Mobile Drawer */}
-      {isMobile && (
-        <Drawer
-          isOpen={isOpen}
-          onClose={handleClose}
-          placement="bottom"
-          size="md"
-        >
-          <DrawerOverlay 
-            bg="blackAlpha.300"
-            backdropFilter="blur(10px)"
-            transition="all 0.3s ease-out"
-          />
-          <DrawerContent 
-            borderTopRadius="xl"
-            maxH="85vh"
-            mt="15vh"
-          >
-            <DrawerHeader borderBottomWidth={showResults ? "1px" : "0px"} borderColor="gray.200">
-              {renderHeader()}
+      {isMobile ? (
+        <Drawer isOpen={isOpen} onClose={handleClose} placement="bottom">
+          <DrawerOverlay bg="blackAlpha.300" backdropFilter="blur(8px)" />
+          <DrawerContent borderTopRadius="2xl" maxH="92dvh">
+            <DrawerCloseButton size="lg" top={4} />
+            <DrawerHeader pt={6} pr={14}>
+              {header}
             </DrawerHeader>
-            <DrawerCloseButton size="lg" />
-            
-            <DrawerBody display="flex" flexDirection="column" px={6}>
-              {renderContent()}
-            </DrawerBody>
-
-            <DrawerFooter borderTopWidth={showResults ? "1px" : "0px"} borderColor="gray.200">
-              {renderFooter()}
+            <DrawerBody px={5}>{body}</DrawerBody>
+            <DrawerFooter pb="max(16px, env(safe-area-inset-bottom))">
+              {footer}
             </DrawerFooter>
           </DrawerContent>
         </Drawer>
+      ) : (
+        <Modal isOpen={isOpen} onClose={handleClose} size="2xl" scrollBehavior="inside" motionPreset="slideInBottom" isCentered>
+          <ModalOverlay bg="blackAlpha.300" backdropFilter="blur(10px)" />
+          <ModalContent borderRadius="2xl" mx={4} maxH="90vh">
+            <ModalHeader pt={7} pb={5} px={8} pr={16}>
+              {header}
+            </ModalHeader>
+            <ModalCloseButton size="lg" top={5} right={5} />
+            <ModalBody px={8}>{body}</ModalBody>
+            <ModalFooter px={8} pb={6} pt={4}>
+              {footer}
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
       )}
     </>
   )

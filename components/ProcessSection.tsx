@@ -174,10 +174,11 @@ export default function ProcessSection() {
           <VStack spacing={6} align="start" ref={animationRef}>
             <Heading
               as="h2"
-              size="2xl"
-              fontWeight="medium"
-              color="black"
-              fontSize={{ base: '3xl', md: '3xl', lg: '4xl', xl: '5xl' }}
+              fontWeight="normal"
+              color="gray.900"
+              letterSpacing="-0.03em"
+              lineHeight="1"
+              fontSize={{ base: '4xl', lg: '5xl', xl: '6xl' }}
               opacity={isVisible ? 1 : 0}
               transform={isVisible ? 'translateY(0)' : 'translateY(20px)'}
               transition="opacity 0.6s ease-out, transform 0.6s ease-out"

@@ -14,7 +14,6 @@
     "@chakra-ui/react": "^2.10.10",
     "@emotion/react": "^11.11.0",
     "@emotion/styled": "^11.11.0",
-    "@google/generative-ai": "^0.24.1",
     "@phosphor-icons/react": "^2.1.10",
     "framer-motion": "^15.0.1",
     "lottie-react": "^2.4.1",

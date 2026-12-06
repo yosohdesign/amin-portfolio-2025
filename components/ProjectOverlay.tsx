@@ -16,9 +16,43 @@ import {
   useColorModeValue,
 } from '@chakra-ui/react'
 import { CloseIcon, ArrowBackIcon } from '@chakra-ui/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
+import { TAG_PATTERNS, findTagRanges } from '@/lib/case-tag-highlights'
+
+// Tuned per clip so each tap lands about every 1.5 s. The clips were authored
+// with different pauses between taps (fluid1 ~1 s, fluid2 ~1.8 s, fluid3
+// ~1.25 s at 1x), so one shared speed made some feel rushed and others slow.
+// Lower = slower.
+const PROTOTYPE_SPEED = { fluid1: 0.65, fluid2: 1.2, fluid3: 0.85 }
+
+// Mouse: play while hovering. Touch: tap to play, tap again to pause.
+function prototypeHandlers(ref: React.MutableRefObject<any>, setHovered: (v: boolean) => void) {
+  return {
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      setHovered(true)
+      ref.current?.play()
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      setHovered(false)
+      ref.current?.pause()
+    },
+    onClick: () => {
+      const anim = ref.current?.animationItem
+      if (!anim) return
+      if (anim.isPaused) {
+        setHovered(true)
+        ref.current.play()
+      } else {
+        setHovered(false)
+        ref.current.pause()
+      }
+    },
+  }
+}
 
 
 interface ProjectOverlayProps {
@@ -32,9 +66,15 @@ interface ProjectOverlayProps {
   }
   isOpen: boolean
   onClose: () => void
+  /** Opened through a View Transition: the hero image morphs from the card. */
+  sharedTransition?: boolean
+  /** Tag clicked on the card: opens the case with that tag's passages highlighted. */
+  initialTag?: string | null
 }
 
-export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOverlayProps) {
+export default function ProjectOverlay({ project, isOpen, onClose, sharedTransition = false, initialTag = null }: ProjectOverlayProps) {
+  const [activeTag, setActiveTag] = useState<string | null>(initialTag)
+  const bodyRef = useRef<HTMLDivElement>(null)
   // Mobile Performance Optimizations:
   // - Single intersection observer instead of multiple
   // - Hardware acceleration with translateZ(0)
@@ -43,6 +83,76 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
   // - Touch-friendly scroll behavior
   
   const cardBg = useColorModeValue('white', 'white')
+  const scrollRootRef = useRef<HTMLDivElement>(null)
+
+  // During the shared-element transition only the hero is rendered. The long
+  // case study (Lottie, videos, many images) mounts once the motion is done,
+  // so the browser can capture the new state at once instead of freezing.
+  const [showBody, setShowBody] = useState(!sharedTransition)
+  useEffect(() => {
+    if (showBody) return
+    const id = setTimeout(() => setShowBody(true), 750)
+    return () => clearTimeout(id)
+  }, [showBody])
+  // Tag highlights: select a tag to mark the passages of the case that show it.
+  // Uses the CSS Custom Highlight API, so the text itself is never rewritten.
+  const headerTagsRef = useRef<HTMLDivElement>(null)
+  const [tagsPinned, setTagsPinned] = useState(false)
+
+  // On scroll: pin the tag row once the header tags have left the screen, and
+  // keep the close button level with the title until it reaches the top bar,
+  // where it then stays.
+  useEffect(() => {
+    const root = scrollRootRef.current
+    if (!root) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const rootTop = root.getBoundingClientRect().top
+      const tags = headerTagsRef.current
+      if (tags) setTagsPinned(tags.getBoundingClientRect().bottom < rootTop + 72)
+    }
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
+    update()
+    root.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      root.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
+
+  useEffect(() => {
+    const reg = (typeof CSS !== 'undefined' && 'highlights' in CSS) ? CSS.highlights : null
+    const pattern = activeTag ? TAG_PATTERNS[project.title]?.[activeTag] : undefined
+    if (!reg || !pattern || !showBody || !bodyRef.current) {
+      reg?.delete('case-tag')
+      return
+    }
+    // Wait a frame so the body has laid out after mounting.
+    const id = requestAnimationFrame(() => {
+      const root = scrollRootRef.current
+      if (!bodyRef.current || !root) return
+      const ranges = findTagRanges(bodyRef.current, pattern)
+      reg.set('case-tag', new Highlight(...ranges))
+      // Bring the first marked passage into view if none is on screen yet.
+      const rootRect = root.getBoundingClientRect()
+      const onScreen = ranges.some((r) => {
+        const b = r.getBoundingClientRect()
+        return b.bottom > rootRect.top + 80 && b.top < rootRect.bottom - 40
+      })
+      if (!onScreen && ranges[0]) {
+        const b = ranges[0].getBoundingClientRect()
+        root.scrollTo({ top: Math.max(0, b.top - rootRect.top + root.scrollTop - root.clientHeight * 0.3), behavior: 'smooth' })
+      }
+    })
+    return () => {
+      cancelAnimationFrame(id)
+      reg.delete('case-tag')
+    }
+  }, [activeTag, showBody, project.title])
+
   const tlDrRef = useRef<HTMLDivElement>(null)
   const backgroundRef = useRef<HTMLDivElement>(null)
   const roleRef = useRef<HTMLDivElement>(null)
@@ -115,7 +225,15 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
   }
 
   // Handle closing animation
+  // Names that pair these elements with the same parts of the clicked card.
+  const vtName = (name: string) => (sharedTransition ? { viewTransitionName: name } : undefined)
+
   const handleClose = () => {
+    // The parent runs a View Transition back to the card, so close at once.
+    if (sharedTransition) {
+      onClose()
+      return
+    }
     setIsClosing(true)
     // Wait for animation to complete before actually closing
     setTimeout(() => {
@@ -124,6 +242,12 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
   }
 
 
+
+  // Keep the latest close handler without re-running the scroll lock on every
+  // render. Re-running it unlocked and re-locked the page mid-animation, which
+  // cancelled the opening transition on the d.CARE case.
+  const handleCloseRef = useRef(handleClose)
+  handleCloseRef.current = handleClose
 
   // Reset closing state when overlay opens
   useEffect(() => {
@@ -158,7 +282,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
 
   // Load Lottie animations
   useEffect(() => {
-            if (project.title === 'Engaging health tracking') {
+            if (showBody && project.title === 'Engaging health tracking') {
       const loadAnimations = async () => {
         try {
           console.log('Loading Lottie animations...')
@@ -191,30 +315,16 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
       
       loadAnimations()
     }
-  }, [project.title])
+  }, [project.title, showBody])
 
   // Set animation speeds
   useEffect(() => {
-    if (fluid1Ref.current && fluid2Ref.current && fluid3Ref.current) {
-      fluid1Ref.current.setSpeed(0.3)
-      fluid2Ref.current.setSpeed(0.3)
-      fluid3Ref.current.setSpeed(0.3)
-    }
-  }, [fluid1Animation, fluid2Animation, fluid3Animation])
+    if (fluid1Ref.current) fluid1Ref.current.setSpeed(PROTOTYPE_SPEED.fluid1)
+    if (fluid2Ref.current) fluid2Ref.current.setSpeed(PROTOTYPE_SPEED.fluid2)
+    if (fluid3Ref.current) fluid3Ref.current.setSpeed(PROTOTYPE_SPEED.fluid3)
+  }, [fluid1Animation, fluid2Animation, fluid3Animation, showBody])
 
-  // Handle mobile autoplay
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      if (fluid1Ref.current) fluid1Ref.current.play()
-      if (fluid2Ref.current) fluid2Ref.current.play()
-      if (fluid3Ref.current) fluid3Ref.current.play()
-    }
-  }, [fluid1Animation, fluid2Animation, fluid3Animation])
 
-  // Debug hover states
-  useEffect(() => {
-    console.log('Hover states:', { isHovered1, isHovered2, isHovered3 })
-  }, [isHovered1, isHovered2, isHovered3])
 
   // Debug section visibility states
   useEffect(() => {
@@ -300,12 +410,12 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         observerRef.current.disconnect()
       }
     }
-  }, [isMobile]) // Re-run when mobile state changes
+  }, [isMobile, showBody]) // Re-run when mobile state changes or the body mounts
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        handleClose()
+        handleCloseRef.current()
       }
     }
 
@@ -385,7 +495,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         delete body.dataset.scrollY
       }
     }
-  }, [isOpen, handleClose])
+  }, [isOpen])
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -426,8 +536,8 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         bottom={0}
         backgroundColor="white"
         zIndex={1000}
-        opacity={isClosing ? 1 : 0}
-        animation={isClosing ? "fadeOut 0.3s ease-in forwards" : "fadeIn 0.4s ease-out forwards"}
+        opacity={sharedTransition || isClosing ? 1 : 0}
+        animation={sharedTransition ? 'none' : isClosing ? "fadeOut 0.3s ease-in forwards" : "fadeIn 0.4s ease-out forwards"}
         sx={{
           '@keyframes fadeIn': {
             '0%': { opacity: 0 },
@@ -440,24 +550,6 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         }}
       />
       
-      {/* Close Button - Fixed outside scrollable container */}
-      <IconButton
-        aria-label="Close overlay"
-        icon={<CloseIcon />}
-        position="fixed"
-        top={6}
-        right={6}
-        zIndex={1002}
-        bg="white"
-        color="gray.800"
-        border="1px solid"
-        borderColor="gray.300"
-        borderRadius="lg"
-        size="md"
-        _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
-        onClick={handleClose}
-      />
-
       {/* Container background */}
       <Box
         width="100vw"
@@ -467,10 +559,11 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         border="none"
         overflow="auto"
         zIndex={1001}
-        opacity={isClosing ? 1 : 0}
-        transform={isClosing ? "scale(1) translateY(0)" : "scale(0.95)"}
-        animation={isClosing ? "slideOut 0.3s ease-in forwards" : "slideIn 0.5s ease-out forwards"}
+        opacity={sharedTransition || isClosing ? 1 : 0}
+        transform={sharedTransition || isClosing ? "scale(1) translateY(0)" : "scale(0.95)"}
+        animation={sharedTransition ? 'none' : isClosing ? "slideOut 0.3s ease-in forwards" : "slideIn 0.5s ease-out forwards"}
         data-overlay-container
+        ref={scrollRootRef}
         sx={{
           // Optimized scrolling for overlay content
           WebkitOverflowScrolling: 'touch',
@@ -509,7 +602,87 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         }}
       >
 
-                        <Container maxW="container.2xl" py={8} pt={16} h="full">
+                        <Container maxW="container.2xl" py={8} pt={16}>
+                        {/* Pinned tag row: appears once the header tags scroll away, so
+                            any tag can highlight its passages from anywhere in the case. */}
+                        <Box position="sticky" top={0} h={0} zIndex={5} mt={-16} mb={16}>
+                          <Box
+                            position="absolute"
+                            top={0}
+                            left={-4}
+                            right={-4}
+                            px={4}
+                            bg={tagsPinned ? 'rgba(255,255,255,0.9)' : 'transparent'}
+                            backdropFilter={tagsPinned ? 'saturate(180%) blur(12px)' : 'none'}
+                            borderBottom="1px solid"
+                            borderColor={tagsPinned ? 'gray.200' : 'transparent'}
+                            transition="background-color 0.2s ease, border-color 0.2s ease"
+                            pointerEvents={tagsPinned ? 'auto' : 'none'}
+                          >
+                            <HStack maxW="1000px" mx="auto" h={{ base: '64px', md: '72px' }} pr="56px">
+                          <HStack
+                            spacing={2}
+                            minW={0}
+                            flex={1}
+                            overflowX="auto"
+                            pointerEvents={tagsPinned ? 'auto' : 'none'}
+                            opacity={tagsPinned ? 1 : 0}
+                            transform={tagsPinned ? 'translateY(0)' : 'translateY(-6px)'}
+                            transition="opacity 0.2s ease, transform 0.2s ease"
+                            aria-hidden={!tagsPinned}
+                            sx={{
+                              scrollbarWidth: 'none',
+                              '&::-webkit-scrollbar': { display: 'none' },
+                              // Soft edge where the row continues off screen on small widths.
+                              '@media (max-width: 61.99em)': { maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)' },
+                            }}
+                          >
+                            {project.tags.map((tag) => (
+                              <Tag
+                                key={tag}
+                                as="button"
+                                type="button"
+                                tabIndex={tagsPinned ? 0 : -1}
+                                aria-pressed={activeTag === tag}
+                                onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
+                                size="md"
+                                flexShrink={0}
+                                bg={activeTag === tag ? '#2F66C9' : '#EBF3FF'}
+                                color={activeTag === tag ? 'white' : '#2F66C9'}
+                                borderRadius="lg"
+                                fontWeight="medium"
+                                fontSize="sm"
+                                px={3}
+                                py={1.5}
+                                transitionProperty="background-color, color"
+                                transitionDuration="0.15s"
+                                _hover={{ bg: activeTag === tag ? '#2858B0' : '#DCEAFE', cursor: 'pointer' }}
+                              >
+                                {tag}
+                              </Tag>
+                            ))}
+                          </HStack>
+                            </HStack>
+                          </Box>
+                        </Box>
+
+                        {/* Close button: starts level with the title and stays at the top
+                            while scrolling (pure CSS sticky, so it never lags behind). */}
+                        <Box position="sticky" top={{ base: '19px', md: '14px' }} h={0} zIndex={6} maxW="1000px" mx="auto" display="flex" justifyContent="flex-end">
+                          <IconButton
+                            aria-label="Close case study"
+                            icon={<CloseIcon boxSize={3} />}
+                            mt={{ base: '-7px', md: '2px' }}
+                            bg="white"
+                            color="gray.800"
+                            border="1px solid"
+                            borderColor="gray.300"
+                            borderRadius="lg"
+                            size="md"
+                            _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
+                            onClick={handleClose}
+                          />
+                        </Box>
               {/* First Section - Card Layout (Stacked) */}
               <Box maxW="1000px" mx="auto" w="full">
                 <VStack spacing={8} align="stretch">
@@ -518,14 +691,15 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                         {/* Title */}
                           <Heading
                             as="h3"
-                            size="xl"
-                            fontWeight="medium"
-                            color="black"
-                            fontSize={{ base: 'xl', md: '2xl', lg: '3xl' }}
-                            lineHeight="1.2"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.2s forwards"}
+                            fontWeight="normal"
+                            color="gray.900"
+                            letterSpacing="-0.02em"
+                            fontSize={{ base: '2xl', md: '3xl', lg: '4xl' }}
+                            lineHeight="1.1"
+                  style={vtName('project-title')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.2s forwards"}
                   sx={{
                     '@keyframes contentSlideIn': {
                       '0%': { 
@@ -557,9 +731,11 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                   fontSize={{ base: 'sm', md: 'md' }} 
                   color="gray.500" 
                   fontWeight="medium"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.3s forwards"}
+                  w="fit-content"
+                  style={vtName('project-date')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.3s forwards"}
                 >
                             {project.dateRange}
                           </Text>
@@ -567,33 +743,42 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                         {/* Description */}
                 <Text 
                   fontSize={{ base: 'md', lg: 'lg' }} 
-                  color="gray.700" 
+                  color="gray.600" 
                   lineHeight="1.7" 
-                  fontWeight="normal"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.4s forwards"}
+                  fontWeight="light"
+                  style={vtName('project-desc')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.4s forwards"}
                 >
                             {project.description}
                           </Text>
 
                         {/* Tags */}
-                        <HStack spacing={3} flexWrap="wrap" gap={3} mb={{ base: 0, lg: 6 }} align="flex-start">
+                        <HStack ref={headerTagsRef} spacing={3} flexWrap="wrap" gap={3} mb={{ base: 0, lg: 6 }} align="flex-start">
                           {project.tags.map((tag, index) => (
                     <Tag
                       key={index}
+                                as="button"
+                                type="button"
+                                aria-pressed={activeTag === tag}
+                                title={activeTag === tag ? 'Clear highlight' : `Highlight where ${tag.toLowerCase()} shows up in this case`}
+                                onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
                                 size="md"
-                                bg="#F3F8FE"
-                                color="#5A7A9A"
+                                bg={activeTag === tag ? '#2F66C9' : '#EBF3FF'}
+                                color={activeTag === tag ? 'white' : '#2F66C9'}
                                 borderRadius="lg"
                                 fontWeight="medium"
                                 fontSize={{ base: 'sm', md: 'md' }}
                                 px={4}
                                 py={2}
-                                _hover={{ bg: '#E1F0FE', color: '#5A7A9A', cursor: 'pointer' }}
-                      opacity={isClosing ? 1 : 0}
-                      transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                      animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : `contentSlideIn 0.6s ease-out ${0.5 + (index * 0.1)}s forwards`}
+                                transitionProperty="background-color, color"
+                                transitionDuration="0.15s"
+                                _hover={{ bg: activeTag === tag ? '#2858B0' : '#DCEAFE', cursor: 'pointer' }}
+                      style={vtName(`project-tag-${index}`)}
+                      opacity={sharedTransition || isClosing ? 1 : 0}
+                      transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                      animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : `contentSlideIn 0.6s ease-out ${0.5 + (index * 0.1)}s forwards`}
                               >
                                 {tag}
                               </Tag>
@@ -605,12 +790,13 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                      <Box w="full">
                 <Box
                         w="full"
-                         h={{ base: "250px", md: "350px", lg: "450px", xl: "600px" }}
-                        borderRadius="xl"
+                        aspectRatio={3 / 2}
+                        borderRadius="2xl"
                         overflow="hidden"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.6s forwards"}
+                  style={vtName('project-image')}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.6s forwards"}
                       >
                   <Image
                           src={project.imageSrc}
@@ -625,8 +811,11 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                   </VStack>
                 </Box>
 
+              <CaseGlance title={project.title} timeline={project.dateRange} />
+
               {/* Second Section - Additional Case Study Content (Full Width) */}
-              <VStack align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto">
+              {showBody && (
+              <VStack ref={bodyRef} align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto" sx={CASE_READING_SX}>
                 {project.title === 'Engaging health tracking' ? (
                   <>
                     
@@ -841,14 +1030,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered1(true)
-                              if (fluid1Ref.current) fluid1Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered1(false)
-                              if (fluid1Ref.current) fluid1Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid1Ref, setIsHovered1)}
                             cursor="pointer"
                           >
                             {fluid1Animation ? (
@@ -874,14 +1056,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered2(true)
-                              if (fluid2Ref.current) fluid2Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered2(false)
-                              if (fluid2Ref.current) fluid2Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid2Ref, setIsHovered2)}
                             cursor="pointer"
                           >
                             {fluid2Animation ? (
@@ -907,14 +1082,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
-                            onMouseEnter={() => {
-                              setIsHovered3(true)
-                              if (fluid3Ref.current) fluid3Ref.current.play()
-                            }}
-                            onMouseLeave={() => {
-                              setIsHovered3(false)
-                              if (fluid3Ref.current) fluid3Ref.current.pause()
-                            }}
+                            {...prototypeHandlers(fluid3Ref, setIsHovered3)}
                             cursor="pointer"
                           >
                             {fluid3Animation ? (
@@ -1959,8 +2127,97 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
               </>
             )}
               </VStack>
+              )}
             </Container>
         </Box>
     </Box>
   )
 }
+
+
+// ---------- Skimmable header for recruiters and design leads ----------
+// Facts are taken from each case study's own "My role" and "Results" text.
+const CASE_FACTS: Record<string, { role: string; company: string; outcome: string }> = {
+  'Engaging health tracking': {
+    role: 'Lead designer',
+    company: 'Diaverum (d.CARE app)',
+    outcome: 'Launched in the rebranded d.CARE app',
+  },
+  'Smarter customer portal': {
+    role: 'Sole designer',
+    company: 'Alfa Laval',
+    outcome: 'Proof of concept moved into production pipeline',
+  },
+  'Tool rentals made digital': {
+    role: 'Main designer',
+    company: 'Clas Ohlson',
+    outcome: 'Launched in Sweden, Norway and Finland',
+  },
+  'Simplifying energy reports': {
+    role: 'Sole designer',
+    company: 'Modity',
+    outcome: 'Implemented in the live customer portal',
+  },
+}
+
+function CaseGlance({ title, timeline }: { title: string; timeline: string }) {
+  const facts = CASE_FACTS[title]
+  if (!facts) return null
+  const items = [
+    { label: 'Role', value: facts.role },
+    { label: 'Company', value: facts.company },
+    { label: 'Timeline', value: timeline },
+    { label: 'Outcome', value: facts.outcome },
+  ]
+  return (
+    <Box maxW="1000px" mx="auto" w="full" mt={10}>
+      <Grid
+        templateColumns={{ base: '1fr 1fr', md: 'repeat(4, 1fr)' }}
+        gap={{ base: 5, md: 6 }}
+        py={{ base: 5, md: 6 }}
+        borderTop="1px solid"
+        borderBottom="1px solid"
+        borderColor="gray.200"
+      >
+        {items.map((it) => (
+          <Box key={it.label}>
+            <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.08em" textTransform="uppercase" color="gray.500" mb={1.5}>
+              {it.label}
+            </Text>
+            <Text fontSize={{ base: 'sm', md: 'md' }} color="gray.900" lineHeight="1.4">
+              {it.value}
+            </Text>
+          </Box>
+        ))}
+      </Grid>
+    </Box>
+  )
+}
+
+// ---------- Easier reading in the case body ----------
+// Same look as before (blue headings, grey TL;DR box), with three small
+// typographic changes: comfortable line length, sub-headings that sit with
+// their paragraph, and a Results box that mirrors the TL;DR at the top.
+const CASE_READING_SX = {
+  // Bold sub-headings ("Research & alignment") belong to the text below them.
+  '& [data-section] .chakra-stack > p:has(> span:only-child)': {
+    marginTop: '20px !important',
+    marginBottom: '-12px !important',
+  },
+  '& [data-section] .chakra-stack > p:first-of-type:has(> span:only-child)': {
+    marginTop: '0 !important',
+  },
+  // Results: same quiet box as the TL;DR, so a reader can skim top and bottom.
+  '& > [data-section="results"]': { width: '100%' },
+  '& > [data-section="results"] > .chakra-stack': {
+    width: '100%',
+    bg: '#F8FAFC',
+    border: '1px solid',
+    borderColor: '#E2E8F0',
+    borderRadius: 'xl',
+    p: { base: 5, md: 6 },
+    mt: 8,
+    gap: 4,
+  },
+  '& > [data-section="results"] > .chakra-stack > div': { pl: 0, mb: 0 },
+} as const
