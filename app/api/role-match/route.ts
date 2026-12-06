@@ -9,7 +9,17 @@ const API_KEY =
   process.env.GOOGLE_GEMINI_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY || ''
 
 // Current Gemini Flash models (the 1.5 models this used before are shut down).
-const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash']
+// Tried in order. Flash gives the best answers but is sometimes overloaded
+// (503) or very slow; Flash-Lite is quick and rarely busy, so it is the
+// fallback. Each try has its own time limit, and the whole call stays under
+// the function's limit. (2.5 Flash is closed to new API users.)
+const MODELS: { id: string; timeoutMs: number }[] = [
+  { id: 'gemini-3.8-flash', timeoutMs: 14000 },
+  { id: 'gemini-3.5-flash-lite', timeoutMs: 12000 },
+  { id: 'gemini-3.1-flash-lite', timeoutMs: 12000 },
+  { id: 'gemini-3.6-flash', timeoutMs: 14000 },
+]
+const TOTAL_BUDGET_MS = 50000
 // Allow time for the model on Vercel (the default limit can cut a slow call off).
 export const maxDuration = 60
 
@@ -100,7 +110,7 @@ const schema = {
   required: ['is_job_ad', 'fit', 'headline', 'summary', 'strengths', 'project_id', 'project_reason', 'next_step'],
 }
 
-async function callGemini(model: string, prompt: string) {
+async function callGemini(model: string, prompt: string, timeoutMs: number) {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
@@ -120,7 +130,7 @@ async function callGemini(model: string, prompt: string) {
             : { temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } }),
         },
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(timeoutMs),
     }
   )
   if (!res.ok) {
@@ -168,10 +178,13 @@ export async function POST(req: Request) {
   let raw: any = null
   let lastError: any = null
   const attempts: { model: string; status: number | string; ms: number; info?: string }[] = []
-  for (const model of MODELS) {
+  const started = Date.now()
+  for (const { id: model, timeoutMs } of MODELS) {
+    const left = TOTAL_BUDGET_MS - (Date.now() - started)
+    if (left < 3000) break
     const t0 = Date.now()
     try {
-      raw = await callGemini(model, prompt)
+      raw = await callGemini(model, prompt, Math.min(timeoutMs, left))
       attempts.push({ model, status: 200, ms: Date.now() - t0 })
       break
     } catch (e: any) {
@@ -179,7 +192,7 @@ export async function POST(req: Request) {
       attempts.push({ model, status: e?.status ?? e?.name ?? 'error', ms: Date.now() - t0, info: String(e?.message || '').slice(0, 160) })
       console.error('[role-match]', e?.message)
       // Auth problems won't be fixed by another model.
-      if (e?.status === 400 || e?.status === 401 || e?.status === 403) break
+      if (e?.status === 401 || e?.status === 403) break
     }
   }
 
