@@ -183,9 +183,6 @@ export default function HeroSection() {
                       See my work <ArrowDown size={18} />
                     </Link>
                   </HStack>
-                  <Text fontSize="sm" color="gray.500">
-                    Hiring? Paste a job ad and get an honest fit check in seconds.
-                  </Text>
                 </VStack>
               </VStack>
             </GridItem>

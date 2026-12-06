@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Heading, Text, VStack, HStack, Grid, GridItem } from '@chakra-ui/react'
+import { Box, Heading, Text, VStack, HStack, Grid, GridItem, Tag } from '@chakra-ui/react'
 import { ArrowRight } from '@phosphor-icons/react'
 import { forwardRef } from 'react'
 
@@ -83,22 +83,23 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
                   {description}
                 </Text>
 
-                <HStack flexWrap="wrap" spacing={0} gap={2} pt={1}>
+                <HStack spacing={3} flexWrap="wrap" gap={3} align="flex-start">
                   {tags.map((tag) => (
-                    <Text
+                    <Tag
                       key={tag}
-                      as="span"
-                      fontSize="sm"
-                      color="gray.600"
-                      bg="gray.50"
-                      border="1px solid"
-                      borderColor="gray.200"
-                      borderRadius="full"
-                      px={3}
-                      py={1}
+                      size="md"
+                      bg="#F3F8FE"
+                      color="#5A7A9A"
+                      borderRadius="lg"
+                      fontWeight="medium"
+                      fontSize={{ base: 'sm', md: 'md' }}
+                      px={4}
+                      py={2}
+                      _hover={{ bg: '#E1F0FE', color: '#5A7A9A' }}
+                      transition="all 0.2s ease"
                     >
                       {tag}
-                    </Text>
+                    </Tag>
                   ))}
                 </HStack>
               </VStack>
