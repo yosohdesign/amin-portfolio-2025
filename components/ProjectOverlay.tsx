@@ -830,7 +830,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
               {/* Second Section - Additional Case Study Content (Full Width) */}
               {showBody && (
-              <VStack ref={bodyRef} align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto">
+              <VStack ref={bodyRef} align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto" sx={CASE_READING_SX}>
                 {project.title === 'Engaging health tracking' ? (
                   <>
                     
@@ -2208,3 +2208,33 @@ function CaseGlance({ title, timeline }: { title: string; timeline: string }) {
     </Box>
   )
 }
+
+// ---------- Easier reading in the case body ----------
+// Same look as before (blue headings, grey TL;DR box), with three small
+// typographic changes: comfortable line length, sub-headings that sit with
+// their paragraph, and a Results box that mirrors the TL;DR at the top.
+const CASE_READING_SX = {
+  // Lines of about 70 characters instead of the full 1000px width.
+  '& [data-section] p': { maxWidth: '70ch' },
+  // Bold sub-headings ("Research & alignment") belong to the text below them.
+  '& [data-section] .chakra-stack > p:has(> span:only-child)': {
+    marginTop: '20px !important',
+    marginBottom: '-12px !important',
+  },
+  '& [data-section] .chakra-stack > p:first-of-type:has(> span:only-child)': {
+    marginTop: '0 !important',
+  },
+  // Results: same quiet box as the TL;DR, so a reader can skim top and bottom.
+  '& > [data-section="results"]': { width: '100%' },
+  '& > [data-section="results"] > .chakra-stack': {
+    width: '100%',
+    bg: '#F8FAFC',
+    border: '1px solid',
+    borderColor: '#E2E8F0',
+    borderRadius: 'xl',
+    p: { base: 5, md: 6 },
+    mt: 8,
+    gap: 4,
+  },
+  '& > [data-section="results"] > .chakra-stack > div': { pl: 0, mb: 0 },
+} as const
