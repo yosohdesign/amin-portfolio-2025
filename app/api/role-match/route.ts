@@ -10,6 +10,9 @@ const API_KEY =
 
 // Current Gemini Flash models (the 1.5 models this used before are shut down).
 const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash']
+// Allow time for the model on Vercel (the default limit can cut a slow call off).
+export const maxDuration = 60
+
 const MAX_AD_CHARS = 12000
 const MIN_AD_CHARS = 250
 
@@ -106,7 +109,7 @@ async function callGemini(model: string, prompt: string) {
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
-          maxOutputTokens: 2048,
+          maxOutputTokens: 4096,
           responseMimeType: 'application/json',
           responseSchema: schema,
           // Gemini 3 thinks at "high" by default, which made answers take many
@@ -127,8 +130,15 @@ async function callGemini(model: string, prompt: string) {
     throw err
   }
   const data = await res.json()
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
-  return JSON.parse(text)
+  const cand = data?.candidates?.[0]
+  const text = cand?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text || '').join('') || ''
+  try {
+    return JSON.parse(text)
+  } catch {
+    const err: any = new Error(`Gemini ${model} unparsable (finish: ${cand?.finishReason || 'none'})`)
+    err.status = 502
+    throw err
+  }
 }
 
 export async function POST(req: Request) {
@@ -157,12 +167,16 @@ export async function POST(req: Request) {
   const prompt = buildPrompt(jobAd)
   let raw: any = null
   let lastError: any = null
+  const attempts: { model: string; status: number | string; ms: number; info?: string }[] = []
   for (const model of MODELS) {
+    const t0 = Date.now()
     try {
       raw = await callGemini(model, prompt)
+      attempts.push({ model, status: 200, ms: Date.now() - t0 })
       break
     } catch (e: any) {
       lastError = e
+      attempts.push({ model, status: e?.status ?? e?.name ?? 'error', ms: Date.now() - t0, info: String(e?.message || '').slice(0, 160) })
       console.error('[role-match]', e?.message)
       // Auth problems won't be fixed by another model.
       if (e?.status === 400 || e?.status === 401 || e?.status === 403) break
@@ -171,7 +185,9 @@ export async function POST(req: Request) {
 
   if (!raw) {
     const quota = lastError?.status === 429
-    return NextResponse.json({ error: quota ? 'quota' : 'unavailable' }, { status: 503 })
+    // `attempts` holds only model names, HTTP codes, timings and Google's short
+    // error text, so problems can be diagnosed from the browser's network tab.
+    return NextResponse.json({ error: quota ? 'quota' : 'unavailable', attempts }, { status: 503 })
   }
 
   if (raw.is_job_ad === false) {
