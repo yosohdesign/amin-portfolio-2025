@@ -16,7 +16,7 @@ import {
   useColorModeValue,
 } from '@chakra-ui/react'
 import { CloseIcon, ArrowBackIcon } from '@chakra-ui/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
 
@@ -32,9 +32,11 @@ interface ProjectOverlayProps {
   }
   isOpen: boolean
   onClose: () => void
+  /** Opened through a View Transition: the hero image morphs from the card. */
+  sharedTransition?: boolean
 }
 
-export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOverlayProps) {
+export default function ProjectOverlay({ project, isOpen, onClose, sharedTransition = false }: ProjectOverlayProps) {
   // Mobile Performance Optimizations:
   // - Single intersection observer instead of multiple
   // - Hardware acceleration with translateZ(0)
@@ -116,6 +118,11 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
 
   // Handle closing animation
   const handleClose = () => {
+    // The parent runs a View Transition back to the card, so close at once.
+    if (sharedTransition) {
+      onClose()
+      return
+    }
     setIsClosing(true)
     // Wait for animation to complete before actually closing
     setTimeout(() => {
@@ -302,7 +309,7 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
     }
   }, [isMobile]) // Re-run when mobile state changes
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         handleClose()
@@ -426,8 +433,8 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         bottom={0}
         backgroundColor="white"
         zIndex={1000}
-        opacity={isClosing ? 1 : 0}
-        animation={isClosing ? "fadeOut 0.3s ease-in forwards" : "fadeIn 0.4s ease-out forwards"}
+        opacity={sharedTransition || isClosing ? 1 : 0}
+        animation={sharedTransition ? 'none' : isClosing ? "fadeOut 0.3s ease-in forwards" : "fadeIn 0.4s ease-out forwards"}
         sx={{
           '@keyframes fadeIn': {
             '0%': { opacity: 0 },
@@ -467,9 +474,9 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
         border="none"
         overflow="auto"
         zIndex={1001}
-        opacity={isClosing ? 1 : 0}
-        transform={isClosing ? "scale(1) translateY(0)" : "scale(0.95)"}
-        animation={isClosing ? "slideOut 0.3s ease-in forwards" : "slideIn 0.5s ease-out forwards"}
+        opacity={sharedTransition || isClosing ? 1 : 0}
+        transform={sharedTransition || isClosing ? "scale(1) translateY(0)" : "scale(0.95)"}
+        animation={sharedTransition ? 'none' : isClosing ? "slideOut 0.3s ease-in forwards" : "slideIn 0.5s ease-out forwards"}
         data-overlay-container
         sx={{
           // Optimized scrolling for overlay content
@@ -518,11 +525,11 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                         {/* Title */}
                           <Heading
                             as="h3"
-                            size="xl"
-                            fontWeight="medium"
-                            color="black"
-                            fontSize={{ base: 'xl', md: '2xl', lg: '3xl' }}
-                            lineHeight="1.2"
+                            fontWeight="normal"
+                            color="gray.900"
+                            letterSpacing="-0.02em"
+                            fontSize={{ base: '2xl', md: '3xl', lg: '4xl' }}
+                            lineHeight="1.1"
                   opacity={isClosing ? 1 : 0}
                   transform={isClosing ? "translateY(0)" : "translateY(20px)"}
                   animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.2s forwards"}
@@ -606,11 +613,12 @@ export default function ProjectOverlay({ project, isOpen, onClose }: ProjectOver
                 <Box
                         w="full"
                          h={{ base: "250px", md: "350px", lg: "450px", xl: "600px" }}
-                        borderRadius="xl"
+                        borderRadius="2xl"
                         overflow="hidden"
-                  opacity={isClosing ? 1 : 0}
-                  transform={isClosing ? "translateY(0)" : "translateY(20px)"}
-                  animation={isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.6s forwards"}
+                  style={sharedTransition ? { viewTransitionName: 'project-image' } : undefined}
+                  opacity={sharedTransition || isClosing ? 1 : 0}
+                  transform={sharedTransition || isClosing ? "translateY(0)" : "translateY(20px)"}
+                  animation={sharedTransition ? 'none' : isClosing ? "contentSlideOut 0.3s ease-in forwards" : "contentSlideIn 0.6s ease-out 0.6s forwards"}
                       >
                   <Image
                           src={project.imageSrc}

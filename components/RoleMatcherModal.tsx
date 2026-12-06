@@ -23,16 +23,13 @@ import {
   Box,
   Heading,
   Skeleton,
-  Icon,
   useBreakpointValue,
   IconButton,
-  Tooltip,
   Badge,
-  Flex,
 } from '@chakra-ui/react'
 import { useState, useRef, Fragment } from 'react'
 import { FiUpload, FiX } from 'react-icons/fi'
-import { Check, ArrowsOutSimple, ArrowRight, Sparkle } from '@phosphor-icons/react'
+import { ArrowRight, Sparkle } from '@phosphor-icons/react'
 import type { RoleMatchResult, RoleMatchError, FitLevel } from '@/lib/role-match-types'
 
 const CONTACT_EMAIL = 'yosoh.amin@gmail.com'
@@ -227,106 +224,117 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
       `Hi Amin,\n\nThe role match on your site wasn't available, so here is the role:\n\n${jobAd.slice(0, 1500)}\n`
     )
 
+  const openCase = () => {
+    const title = result?.project.title
+    handleClose()
+    if (title) setTimeout(() => window.dispatchEvent(new CustomEvent('open-project', { detail: title })), 350)
+  }
+
   const showManualContact = error === 'quota' || error === 'unavailable' || error === 'rate_limited'
   const charCount = jobAd.trim().length
 
   // ---------- Views ----------
   const loadingView = (
-    <VStack spacing={6} align="stretch" py={2} aria-live="polite" aria-busy>
-      <Text fontSize="sm" color="gray.500">
-        Reading the role and comparing it with my experience…
-      </Text>
-      <Skeleton h="30px" w="160px" borderRadius="full" />
-      <Skeleton h="22px" w="85%" borderRadius="md" />
-      {[0, 1].map((i) => (
-        <VStack key={i} spacing={2} align="stretch">
-          <Skeleton h="12px" w="100px" borderRadius="md" />
-          <Skeleton h="16px" w="100%" borderRadius="md" />
-          <Skeleton h="16px" w="92%" borderRadius="md" />
-          <Skeleton h="16px" w="70%" borderRadius="md" />
-        </VStack>
-      ))}
+    <VStack spacing={5} align="stretch" py={4} aria-live="polite" aria-busy>
+      <HStack spacing={3} color="gray.500">
+        <Box className="rm-pulse" w="8px" h="8px" borderRadius="full" bg="blue.400" />
+        <Text fontSize="sm" color="gray.500">
+          Reading the role and comparing it with my experience…
+        </Text>
+      </HStack>
+      <Skeleton h="28px" w="80%" borderRadius="md" />
+      <Skeleton h="16px" w="100%" borderRadius="md" />
+      <Skeleton h="16px" w="94%" borderRadius="md" />
+      <Skeleton h="16px" w="60%" borderRadius="md" />
     </VStack>
   )
 
   const inputView = (
-    <VStack spacing={4} align="stretch">
-      {uploadedFile && (
-        <HStack bg="gray.50" border="1px solid" borderColor="gray.200" borderRadius="lg" px={4} py={2} justify="space-between">
-          <HStack spacing={2} minW={0}>
-            <Icon as={FiUpload} color="gray.500" />
-            <Text fontSize="sm" color="gray.700" noOfLines={1}>
-              {uploadedFile.name}
-              {isProcessingFile && (
-                <Text as="span" color="gray.500" ml={2}>
-                  {uploadedFile.type.startsWith('image/') ? 'Reading text from image…' : 'Reading…'}
-                </Text>
-              )}
-            </Text>
-          </HStack>
-          {!isProcessingFile && (
-            <Tooltip label="Remove file">
-              <IconButton aria-label="Remove file" icon={<FiX />} size="sm" variant="ghost" onClick={resetFile} />
-            </Tooltip>
-          )}
-        </HStack>
-      )}
-
-      <Box position="relative">
+    <VStack spacing={3} align="stretch">
+      <Box
+        border="1px solid"
+        borderColor="gray.200"
+        borderRadius="xl"
+        bg="gray.50"
+        transition="border-color 0.2s, background 0.2s"
+        _focusWithin={{ borderColor: 'gray.400', bg: 'white' }}
+      >
         <Textarea
           aria-label="Job ad"
-          placeholder="Paste the job ad here: about the role, responsibilities and requirements…"
+          placeholder="Paste the job ad here…"
           value={jobAd}
           onChange={(e) => {
             setJobAd(e.target.value)
             if (error === 'too_short') setError(null)
           }}
-          rows={isMobile ? 10 : 13}
+          rows={isMobile ? 9 : 11}
           fontSize="md"
-          resize="vertical"
-          borderRadius="xl"
-          borderColor="gray.300"
-          bg="white"
-          _hover={{ borderColor: 'gray.400' }}
-          _focusVisible={{ borderColor: 'gray.800', boxShadow: '0 0 0 1px var(--chakra-colors-gray-800)' }}
+          resize="none"
+          border="none"
+          bg="transparent"
+          px={5}
+          pt={4}
+          _focusVisible={{ boxShadow: 'none' }}
           isDisabled={isProcessingFile}
-          pb={8}
         />
-        <Text position="absolute" bottom={2} right={4} fontSize="xs" color={charCount >= MIN_CHARS ? 'gray.400' : 'gray.500'} pointerEvents="none">
-          {charCount < MIN_CHARS ? `${charCount} / ${MIN_CHARS} characters` : `${charCount} characters`}
-        </Text>
+        <HStack justify="space-between" px={3} pb={3} pt={1}>
+          {uploadedFile ? (
+            <HStack spacing={1} minW={0} pl={2}>
+              <Text fontSize="sm" color="gray.600" noOfLines={1}>
+                {isProcessingFile ? 'Reading ' : ''}
+                {uploadedFile.name}
+                {isProcessingFile ? '…' : ''}
+              </Text>
+              {!isProcessingFile && (
+                <IconButton aria-label="Remove file" icon={<FiX />} size="xs" variant="ghost" onClick={resetFile} />
+              )}
+            </HStack>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              fontWeight="medium"
+              color="gray.600"
+              leftIcon={<FiUpload />}
+              onClick={() => fileInputRef.current?.click()}
+              isDisabled={isAnalyzing}
+            >
+              Upload PDF or image
+            </Button>
+          )}
+          <Text fontSize="xs" color="gray.400" pr={2} flexShrink={0} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {charCount < MIN_CHARS ? `${charCount}/${MIN_CHARS}` : `${charCount}`}
+          </Text>
+        </HStack>
       </Box>
 
       {(fileMessage || error) && (
-        <Box bg={showManualContact ? 'orange.50' : 'gray.50'} borderRadius="lg" p={4} role="status">
-          <Text fontSize={{ base: 'sm', lg: 'md' }} color="gray.700" lineHeight="1.6">
+        <Box role="status">
+          <Text fontSize="sm" color={showManualContact ? 'orange.700' : 'gray.600'} lineHeight="1.6">
             {fileMessage || (error ? ERROR_COPY[error] : '')}
+            {showManualContact && (
+              <Button variant="link" size="sm" ml={1} color="gray.900" textDecoration="underline" onClick={emailManual}>
+                Email me the role
+              </Button>
+            )}
           </Text>
-          {showManualContact && (
-            <Button mt={3} size="sm" variant="outline" onClick={emailManual}>
-              Email me the role
-            </Button>
-          )}
         </Box>
       )}
-
-      <HStack spacing={2} color="gray.500" fontSize="sm">
-        <Icon as={Check} />
-        <Text fontSize="sm" color="gray.500">
-          Based only on my real experience and projects. Gaps are named, not hidden.
-        </Text>
-      </HStack>
     </VStack>
   )
 
+  const Bullet = ({ color }: { color: string }) => (
+    <Box mt="9px" flexShrink={0} w="6px" h="6px" borderRadius="full" bg={color} />
+  )
+
   const resultView = result && (
-    <VStack spacing={8} align="stretch" py={2}>
-      <VStack spacing={4} align="start">
+    <VStack spacing={8} align="stretch" py={1}>
+      <VStack spacing={3} align="start">
         <FitMeter fit={result.fit} />
-        <Heading as="p" fontSize={{ base: 'xl', lg: '2xl' }} fontWeight="normal" lineHeight="1.35" color="gray.900">
+        <Heading as="p" fontSize={{ base: 'xl', lg: '2xl' }} fontWeight="normal" lineHeight="1.3" letterSpacing="-0.01em" color="gray.900">
           {result.headline}
         </Heading>
-        <Text fontSize="md" color="gray.700" lineHeight="1.7">
+        <Text fontSize="md" color="gray.600" lineHeight="1.7">
           <RichText>{result.summary}</RichText>
         </Text>
       </VStack>
@@ -334,12 +342,10 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
       {result.strengths.length > 0 && (
         <Box>
           <SectionLabel>Where I match</SectionLabel>
-          <VStack spacing={3} align="stretch">
+          <VStack spacing={2.5} align="stretch">
             {result.strengths.map((s, i) => (
               <HStack key={i} align="start" spacing={3}>
-                <Flex mt="3px" flexShrink={0} w="20px" h="20px" borderRadius="full" bg="green.50" color="green.600" align="center" justify="center">
-                  <Check size={12} weight="bold" />
-                </Flex>
+                <Bullet color="green.400" />
                 <Text fontSize="md" color="gray.700" lineHeight="1.6">
                   <RichText>{s}</RichText>
                 </Text>
@@ -349,27 +355,13 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
         </Box>
       )}
 
-      {result.project.title && (
-        <Box border="1px solid" borderColor="gray.200" borderRadius="xl" p={5}>
-          <SectionLabel>Most relevant case</SectionLabel>
-          <Text fontWeight="medium" color="gray.900" fontSize="lg" mb={1}>
-            {result.project.title}
-          </Text>
-          <Text color="gray.600" fontSize="md" lineHeight="1.6">
-            <RichText>{result.project.reason}</RichText>
-          </Text>
-        </Box>
-      )}
-
       {result.gaps.length > 0 && (
         <Box>
           <SectionLabel>Where I'd grow</SectionLabel>
-          <VStack spacing={3} align="stretch">
+          <VStack spacing={2.5} align="stretch">
             {result.gaps.map((g, i) => (
               <HStack key={i} align="start" spacing={3}>
-                <Flex mt="3px" flexShrink={0} w="20px" h="20px" borderRadius="full" bg="orange.50" color="orange.600" align="center" justify="center">
-                  <ArrowsOutSimple size={11} weight="bold" />
-                </Flex>
+                <Bullet color="orange.300" />
                 <Text fontSize="md" color="gray.700" lineHeight="1.6">
                   {g}
                 </Text>
@@ -379,81 +371,103 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
         </Box>
       )}
 
+      {result.project.title && (
+        <Box
+          as="button"
+          textAlign="left"
+          w="full"
+          onClick={openCase}
+          border="1px solid"
+          borderColor="gray.200"
+          borderRadius="xl"
+          px={5}
+          py={4}
+          transition="border-color 0.2s, background 0.2s"
+          _hover={{ borderColor: 'gray.300', bg: 'gray.50' }}
+          role="group"
+        >
+          <HStack justify="space-between" spacing={4}>
+            <Box minW={0}>
+              <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.08em" textTransform="uppercase" color="gray.500" mb={1}>
+                Most relevant case
+              </Text>
+              <Text fontWeight="medium" color="gray.900" fontSize="md">
+                {result.project.title}
+              </Text>
+              <Text color="gray.600" fontSize="sm" lineHeight="1.5" mt={1}>
+                <RichText>{result.project.reason}</RichText>
+              </Text>
+            </Box>
+            <Box color="gray.400" flexShrink={0} transition="transform 0.2s, color 0.2s" _groupHover={{ transform: 'translateX(3px)', color: 'gray.900' }}>
+              <ArrowRight size={20} />
+            </Box>
+          </HStack>
+        </Box>
+      )}
+
       {result.nextStep && (
-        <Text fontSize="md" color="gray.800" lineHeight="1.6" fontStyle="italic">
+        <Text fontSize="md" color="gray.700" lineHeight="1.6">
           {result.nextStep}
         </Text>
       )}
-
-      <Text fontSize="xs" color="gray.400">
-        AI-generated from my CV and case studies. It can be wrong, so treat it as a starting point for a conversation.
-      </Text>
     </VStack>
   )
 
   const body = isAnalyzing ? loadingView : result ? resultView : inputView
 
   const btnSize = isMobile ? 'md' : 'lg'
+  const primary = { bg: 'gray.900', color: 'white', _hover: { bg: 'gray.700' }, borderRadius: 'lg' }
   const footer = result ? (
-    <HStack spacing={3} w="full">
-      <Button
-        size={btnSize}
-        variant="outline"
-        flex={1}
-        onClick={() => {
-          setResult(null)
-          setJobAd('')
-          resetFile()
-        }}
-      >
-        Try another role
-      </Button>
-      <Button size={btnSize} flex={1} bg="gray.900" color="white" _hover={{ bg: 'gray.700' }} rightIcon={<ArrowRight />} onClick={emailAboutRole}>
-        Let's talk
-      </Button>
-    </HStack>
+    <VStack spacing={3} w="full">
+      <HStack spacing={3} w="full">
+        <Button
+          size={btnSize}
+          variant="ghost"
+          color="gray.600"
+          onClick={() => {
+            setResult(null)
+            setJobAd('')
+            resetFile()
+          }}
+        >
+          Try another role
+        </Button>
+        <Button size={btnSize} flex={1} {...primary} rightIcon={<ArrowRight />} onClick={emailAboutRole}>
+          Let's talk
+        </Button>
+      </HStack>
+      <Text fontSize="xs" color="gray.400" textAlign="center">
+        AI-generated from my CV and case studies, so it can be wrong.
+      </Text>
+    </VStack>
   ) : (
-    <HStack spacing={3} w="full">
-      <Button
-        size={btnSize}
-        variant="outline"
-        flex={1}
-        leftIcon={<FiUpload />}
-        onClick={() => fileInputRef.current?.click()}
-        isDisabled={isProcessingFile || isAnalyzing}
-      >
-        {uploadedFile ? 'Change file' : isMobile ? 'Upload' : 'Upload PDF or image'}
-      </Button>
-      <Button
-        size={btnSize}
-        flex={1}
-        bg="gray.900"
-        color="white"
-        _hover={{ bg: 'gray.700' }}
-        leftIcon={<Sparkle weight="fill" />}
-        onClick={handleAnalyze}
-        isLoading={isAnalyzing}
-        loadingText="Analyzing"
-        isDisabled={isProcessingFile}
-      >
-        Analyze match
-      </Button>
-    </HStack>
+    <Button
+      size={btnSize}
+      w="full"
+      {...primary}
+      leftIcon={<Sparkle weight="fill" />}
+      onClick={handleAnalyze}
+      isLoading={isAnalyzing}
+      loadingText="Analyzing"
+      isDisabled={isProcessingFile || charCount === 0}
+    >
+      Analyze match
+    </Button>
   )
 
   const header = (
     <>
-      <HStack spacing={3} align="center">
-        <Heading size={isMobile ? 'md' : 'lg'} color="gray.900" fontWeight="normal">
-          {result?.roleTitle ? `Role match: ${result.roleTitle}` : 'Role match'}
+      <HStack spacing={2.5} align="center">
+        <Heading fontSize={isMobile ? 'xl' : '2xl'} color="gray.900" fontWeight="normal" letterSpacing="-0.01em">
+          {result?.roleTitle ? result.roleTitle : 'Role match'}
         </Heading>
-        <Badge fontSize="2xs" px={1.5} borderRadius="full" borderWidth="1.5px" color="blue.600" borderColor="blue.600" bg="transparent">
+        <Badge fontSize="2xs" px={1.5} borderRadius="full" borderWidth="1px" color="blue.600" borderColor="blue.200" bg="transparent">
           Beta
         </Badge>
       </HStack>
       {!result && !isAnalyzing && (
-        <Text fontSize={isMobile ? 'sm' : 'md'} color="gray.600" fontWeight="normal" mt={2}>
-          Hiring for a design role? Paste the job ad and get an honest read on where I fit, which case to look at, and where I'd need to grow.
+        <Text fontSize={isMobile ? 'sm' : 'md'} color="gray.500" fontWeight="normal" mt={1.5}>
+          Paste a job ad and see where I fit, and where I don't.
         </Text>
       )}
     </>
@@ -464,29 +478,29 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
       <input type="file" accept=".jpg,.jpeg,.png,.pdf,.txt" onChange={handleFileUpload} ref={fileInputRef} hidden />
 
       {isMobile ? (
-        <Drawer isOpen={isOpen} onClose={handleClose} placement="bottom" size="full">
+        <Drawer isOpen={isOpen} onClose={handleClose} placement="bottom">
           <DrawerOverlay bg="blackAlpha.300" backdropFilter="blur(8px)" />
-          <DrawerContent borderTopRadius="2xl" maxH="94dvh" mt="6dvh">
+          <DrawerContent borderTopRadius="2xl" maxH="92dvh">
             <DrawerCloseButton size="lg" top={4} />
             <DrawerHeader pt={6} pr={14}>
               {header}
             </DrawerHeader>
             <DrawerBody px={5}>{body}</DrawerBody>
-            <DrawerFooter borderTopWidth="1px" borderColor="gray.100" pb="max(16px, env(safe-area-inset-bottom))">
+            <DrawerFooter pb="max(16px, env(safe-area-inset-bottom))">
               {footer}
             </DrawerFooter>
           </DrawerContent>
         </Drawer>
       ) : (
-        <Modal isOpen={isOpen} onClose={handleClose} size="3xl" scrollBehavior="inside" motionPreset="slideInBottom" isCentered>
+        <Modal isOpen={isOpen} onClose={handleClose} size="2xl" scrollBehavior="inside" motionPreset="slideInBottom" isCentered>
           <ModalOverlay bg="blackAlpha.300" backdropFilter="blur(10px)" />
           <ModalContent borderRadius="2xl" mx={4} maxH="90vh">
-            <ModalHeader pt={7} px={8} pr={16}>
+            <ModalHeader pt={7} pb={5} px={8} pr={16}>
               {header}
             </ModalHeader>
             <ModalCloseButton size="lg" top={5} right={5} />
             <ModalBody px={8}>{body}</ModalBody>
-            <ModalFooter px={8} pb={7} borderTopWidth={result ? '1px' : 0} borderColor="gray.100">
+            <ModalFooter px={8} pb={6} pt={4}>
               {footer}
             </ModalFooter>
           </ModalContent>

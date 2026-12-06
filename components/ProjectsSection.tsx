@@ -2,6 +2,7 @@
 
 import { Box, Container, Heading, VStack, HStack, Text, useColorModeValue } from '@chakra-ui/react'
 import { useRef, useState, useEffect } from 'react'
+import { flushSync } from 'react-dom'
 import ProjectCard from './ProjectCard'
 import ProjectOverlay from './ProjectOverlay'
 import { getPublicUrl } from '@/lib/storage'
@@ -11,6 +12,8 @@ export default function ProjectsSection() {
   const projectRefs = useRef<(HTMLDivElement | null)[]>([])
   const [selectedProject, setSelectedProject] = useState<typeof projects[0] | null>(null)
   const [isVisible, setIsVisible] = useState(false)
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const [sharedTransition, setSharedTransition] = useState(false)
   const sectionRef = useRef<HTMLDivElement>(null)
 
   const projects = [
@@ -69,6 +72,67 @@ export default function ProjectsSection() {
     return () => observer.disconnect()
   }, [])
 
+  // Shared-element transition: the card image morphs into the case study hero.
+  // Falls back to the overlay's own fade where View Transitions aren't supported.
+  const canMorph = () =>
+    typeof document !== 'undefined' &&
+    'startViewTransition' in document &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const cardImage = (i: number | null) =>
+    i === null ? null : projectRefs.current[i]?.querySelector<HTMLElement>('[data-vt-image]') ?? null
+
+  const openProject = (i: number) => {
+    const img = cardImage(i)
+    if (!canMorph() || !img) {
+      setSharedTransition(false)
+      setSelectedIndex(i)
+      setSelectedProject(projects[i])
+      return
+    }
+    img.style.viewTransitionName = 'project-image'
+    document.documentElement.dataset.vt = 'project-open'
+    const t = (document as any).startViewTransition(() => {
+      img.style.viewTransitionName = ''
+      flushSync(() => {
+        setSharedTransition(true)
+        setSelectedIndex(i)
+        setSelectedProject(projects[i])
+      })
+    })
+    t.finished.finally(() => delete document.documentElement.dataset.vt)
+  }
+
+  const closeProject = () => {
+    const img = cardImage(selectedIndex)
+    if (!sharedTransition || !canMorph() || !img) {
+      setSelectedProject(null)
+      return
+    }
+    document.documentElement.dataset.vt = 'project-close'
+    const t = (document as any).startViewTransition(() => {
+      flushSync(() => setSelectedProject(null))
+      img.style.viewTransitionName = 'project-image'
+    })
+    t.finished.finally(() => {
+      img.style.viewTransitionName = ''
+      delete document.documentElement.dataset.vt
+    })
+  }
+
+  // Lets other parts of the page (Role match) open a case study by title.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const title = (e as CustomEvent<string>).detail
+      const i = projects.findIndex((p) => p.title === title)
+      if (i < 0) return
+      projectRefs.current[i]?.scrollIntoView({ block: 'center' })
+      requestAnimationFrame(() => openProject(i))
+    }
+    window.addEventListener('open-project', onOpen)
+    return () => window.removeEventListener('open-project', onOpen)
+  })
+
   return (
     <Box py={20} pt={{ base: 24, lg: 48 }} bg="white" id="projects" ref={sectionRef}>
       <Container maxW="container.2xl" px={{ base: 4, lg: 8 }}>
@@ -107,7 +171,7 @@ export default function ProjectsSection() {
               ref={(el) => { projectRefs.current[0] = el }}
               index={0}
               {...projects[0]}
-              onClick={() => setSelectedProject(projects[0])}
+              onClick={() => openProject(0)}
             />
           </Box>
 
@@ -125,7 +189,7 @@ export default function ProjectsSection() {
                   ref={(el) => { projectRefs.current[index + 1] = el }}
                   index={index + 1}
                   {...project}
-                  onClick={() => setSelectedProject(project)}
+                  onClick={() => openProject(index + 1)}
                 />
               </Box>
             ))}
@@ -138,7 +202,8 @@ export default function ProjectsSection() {
         <ProjectOverlay
           project={selectedProject}
           isOpen={!!selectedProject}
-          onClose={() => setSelectedProject(null)}
+          onClose={closeProject}
+          sharedTransition={sharedTransition}
         />
       )}
     </Box>

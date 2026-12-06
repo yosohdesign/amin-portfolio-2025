@@ -127,6 +127,7 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
               borderRadius="2xl"
               overflow="hidden"
               bg="gray.100"
+              data-vt-image
             >
               <Box
                 as="img"

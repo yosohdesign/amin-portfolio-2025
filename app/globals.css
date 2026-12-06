@@ -107,3 +107,40 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Case study View Transition ---------- */
+::view-transition-group(project-image) {
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep the photo cropped like a cover image while the box changes shape */
+::view-transition-old(project-image),
+::view-transition-new(project-image) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-vt='project-open']::view-transition-old(root) {
+  animation: 0.35s cubic-bezier(0.4, 0, 1, 1) both vt-fade-out;
+}
+html[data-vt='project-open']::view-transition-new(root) {
+  animation: 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both vt-rise-in;
+}
+html[data-vt='project-close']::view-transition-old(root) {
+  animation: 0.3s cubic-bezier(0.4, 0, 1, 1) both vt-fade-out;
+}
+html[data-vt='project-close']::view-transition-new(root) {
+  animation: 0.45s cubic-bezier(0.22, 1, 0.36, 1) both vt-fade-in;
+}
+
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-rise-in { from { opacity: 0; transform: translateY(24px); } }
+
+/* Role match loading dot */
+.rm-pulse { animation: rm-pulse 1.2s ease-in-out infinite; }
+@keyframes rm-pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
