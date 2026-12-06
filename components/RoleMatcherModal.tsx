@@ -392,6 +392,9 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
         <Text fontSize="md" color="gray.700" lineHeight="1.65" mt={3}>
           <RichText>{result.summary}</RichText>
         </Text>
+        <Text fontSize="xs" color="gray.500" mt={4}>
+          AI summary based on my CV and case studies.
+        </Text>
       </Box>
 
       {result.strengths.length > 0 && (
@@ -476,9 +479,6 @@ export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalPr
           Let's talk
         </Button>
       </HStack>
-      <Text fontSize="xs" color="gray.400" textAlign="center">
-        AI-generated from my CV and case studies, so it can be wrong.
-      </Text>
     </VStack>
   ) : (
     <Button
