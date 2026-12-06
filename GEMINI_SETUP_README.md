@@ -2,12 +2,17 @@
 
 Your portfolio now has **intelligent AI-powered role matching** using Google Gemini! Here's how to get it working:
 
+> **Update (Dec 2026):** Role match now runs server-side in `app/api/role-match/route.ts`.
+> Set `GOOGLE_GEMINI_API_KEY` (no `NEXT_PUBLIC_` prefix) locally and in Vercel. The route
+> still reads the old `NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY` as a fallback, but rename it and rotate
+> the key, since the old one was exposed in the browser bundle.
+
 ## 🔑 **Step 1: Set Up Environment Variables**
 
 1. **Create `.env.local` file** in your project root:
 ```bash
 # Copy this content to .env.local
-NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY=your_actual_gemini_api_key_here
+GOOGLE_GEMINI_API_KEY=your_actual_gemini_api_key_here
 ```
 
 2. **Replace `your_actual_gemini_api_key_here`** with your real Gemini API key from [Google AI Studio](https://aistudio.google.com/)

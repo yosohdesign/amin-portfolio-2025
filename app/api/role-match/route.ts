@@ -1,0 +1,191 @@
+import { NextResponse } from 'next/server'
+import profile from '@/profile.json'
+import type { RoleMatchResult, FitLevel } from '@/lib/role-match-types'
+
+// Runs on the server only. The API key never reaches the browser.
+// GOOGLE_GEMINI_API_KEY is preferred; the old NEXT_PUBLIC_ name is read as a
+// fallback so the site keeps working until the variable is renamed in Vercel.
+const API_KEY =
+  process.env.GOOGLE_GEMINI_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY || ''
+
+// Current Gemini Flash models (the 1.5 models this used before are shut down).
+const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash']
+const MAX_AD_CHARS = 12000
+const MIN_AD_CHARS = 250
+
+// Best-effort per-instance rate limit so the key's quota can't be drained by one visitor.
+const WINDOW_MS = 60 * 60 * 1000
+const MAX_PER_WINDOW = 8
+const hits = new Map<string, number[]>()
+
+function rateLimited(ip: string) {
+  const now = Date.now()
+  const recent = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS)
+  recent.push(now)
+  hits.set(ip, recent)
+  return recent.length > MAX_PER_WINDOW
+}
+
+// What the model may know about Amin: experiences, projects and his own rules.
+// Phone number and email are left out on purpose.
+function candidateFacts() {
+  const p = profile as any
+  return {
+    name: p.personalInfo?.name,
+    title: p.personalInfo?.title,
+    summary: p.personalInfo?.summary,
+    location: p.personalInfo?.location,
+    languages: p.languages,
+    education: p.education,
+    experiences: p.experiences,
+    projects: p.projects,
+    experienceType: p.experienceType,
+  }
+}
+
+function buildPrompt(jobAd: string) {
+  const p = profile as any
+  return `You write a short first-person "role match" note on the portfolio of ${p.personalInfo?.name}, a ${p.personalInfo?.title}. A recruiter or hiring manager has pasted a job ad and wants an honest read on how well he fits.
+
+CANDIDATE FACTS (the ONLY facts you may use about the candidate):
+${JSON.stringify(candidateFacts())}
+
+VOICE AND RULES (written by the candidate):
+${JSON.stringify({
+  tone: { voice: p.tone?.voice, style: p.tone?.style, principles: p.tone?.principles, guardrails: p.tone?.guardrails },
+  location_responses: p.tone?.location_responses,
+  rules: p.rules,
+  fit_policy: p.fit_policy,
+  consulting_policy: p.consulting_policy,
+  communication_style: p.communication_style,
+  evidence_style: p.evidence_style,
+})}
+
+JOB AD:
+"""
+${jobAd}
+"""
+
+HOW TO ANSWER
+- First decide if the text is really a job ad or role description for a design/product/UX-adjacent role. If it is not a job ad at all, set is_job_ad=false and leave the other fields short.
+- fit: one of strong, good, stretch, exploratory. Be honest: a role that needs skills, seniority or a domain the facts do not show is not "strong".
+- headline: one sentence, first person, in the candidate's tone. No hype.
+- summary: 3-4 sentences, first person. Anchor it in 1-2 short quotes from the ad (max 8 words each, wrapped as **"quote"**). Tie each claim to a named experience or project from the facts.
+- strengths: exactly 3 bullets, concrete, each tied to something in the facts.
+- project_id: the id of the ONE project from the facts that is the best evidence, and project_reason: one sentence on why.
+- gaps: 0-2 honest gaps (missing skills, domain, seniority, location or on-site requirements vs his remote preference). Never invent experience to close a gap.
+- next_step: one inviting closing line in his voice (an invitation, not an application). Use the consulting phrasing if the ad is a consulting/contract role.
+- Never claim tools, domains, employers, years or results that are not in the facts. Do not use phrases from rules.ban_phrases or tone.guardrails.avoid.
+- Write in the same language as the job ad (English or Swedish).`
+}
+
+const schema = {
+  type: 'OBJECT',
+  properties: {
+    is_job_ad: { type: 'BOOLEAN' },
+    fit: { type: 'STRING', enum: ['strong', 'good', 'stretch', 'exploratory'] },
+    role_title: { type: 'STRING' },
+    headline: { type: 'STRING' },
+    summary: { type: 'STRING' },
+    strengths: { type: 'ARRAY', items: { type: 'STRING' } },
+    project_id: { type: 'STRING' },
+    project_reason: { type: 'STRING' },
+    gaps: { type: 'ARRAY', items: { type: 'STRING' } },
+    next_step: { type: 'STRING' },
+  },
+  required: ['is_job_ad', 'fit', 'headline', 'summary', 'strengths', 'project_id', 'project_reason', 'next_step'],
+}
+
+async function callGemini(model: string, prompt: string) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+          responseSchema: schema,
+        },
+      }),
+      signal: AbortSignal.timeout(45000),
+    }
+  )
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    const err: any = new Error(`Gemini ${model} ${res.status}: ${body.slice(0, 300)}`)
+    err.status = res.status
+    throw err
+  }
+  const data = await res.json()
+  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
+  return JSON.parse(text)
+}
+
+export async function POST(req: Request) {
+  if (!API_KEY) {
+    return NextResponse.json({ error: 'unavailable' }, { status: 503 })
+  }
+
+  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
+  if (rateLimited(ip)) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  }
+
+  let jobAd = ''
+  try {
+    const body = await req.json()
+    jobAd = String(body?.jobAd || '').trim()
+  } catch {
+    return NextResponse.json({ error: 'bad_request' }, { status: 400 })
+  }
+
+  if (jobAd.length < MIN_AD_CHARS) {
+    return NextResponse.json({ error: 'too_short' }, { status: 422 })
+  }
+  jobAd = jobAd.slice(0, MAX_AD_CHARS)
+
+  const prompt = buildPrompt(jobAd)
+  let raw: any = null
+  let lastError: any = null
+  for (const model of MODELS) {
+    try {
+      raw = await callGemini(model, prompt)
+      break
+    } catch (e: any) {
+      lastError = e
+      console.error('[role-match]', e?.message)
+      // Auth problems won't be fixed by another model.
+      if (e?.status === 400 || e?.status === 401 || e?.status === 403) break
+    }
+  }
+
+  if (!raw) {
+    const quota = lastError?.status === 429
+    return NextResponse.json({ error: quota ? 'quota' : 'unavailable' }, { status: 503 })
+  }
+
+  if (raw.is_job_ad === false) {
+    return NextResponse.json({ error: 'not_a_job_ad' }, { status: 422 })
+  }
+
+  const projects = ((profile as any).projects || []) as any[]
+  const project = projects.find((p) => p.id === raw.project_id) || projects[0]
+  const fit: FitLevel = ['strong', 'good', 'stretch', 'exploratory'].includes(raw.fit) ? raw.fit : 'good'
+
+  const result: RoleMatchResult = {
+    fit,
+    roleTitle: typeof raw.role_title === 'string' ? raw.role_title.slice(0, 120) : '',
+    headline: String(raw.headline || ''),
+    summary: String(raw.summary || ''),
+    strengths: (Array.isArray(raw.strengths) ? raw.strengths : []).slice(0, 3).map(String),
+    project: { title: project?.title || '', reason: String(raw.project_reason || '') },
+    gaps: (Array.isArray(raw.gaps) ? raw.gaps : []).slice(0, 2).map(String),
+    nextStep: String(raw.next_step || ''),
+  }
+
+  return NextResponse.json(result)
+}
