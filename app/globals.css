@@ -135,19 +135,13 @@ p {
   height: 100%;
   object-fit: cover;
 }
-/* The card and the case crop the same picture differently. A plain
-   cross-fade shows both crops at half strength, which reads as a shadow.
-   Keep the starting picture fully visible and lay the end picture over it
-   late in the move, when the two crops have nearly the same shape. */
-::view-transition-image-pair(project-image) { isolation: auto; }
-::view-transition-old(project-image) { animation: none; opacity: 1; mix-blend-mode: normal; }
-::view-transition-new(project-image) {
-  mix-blend-mode: normal;
-  animation: 0.3s cubic-bezier(0.45, 0, 0.15, 1) 0.4s both vt-fade-in;
-}
-html[data-vt='project-open']::view-transition-new(project-image) {
-  animation-delay: 0.05s;
-}
+/* Card and case now show the photo at the same 3:2 shape, so the two
+   snapshots line up and a short cross-fade in the middle is invisible. */
+::view-transition-old(project-image) { animation: 0.25s linear 0.2s both vt-fade-out; }
+::view-transition-new(project-image) { animation: 0.25s linear 0.2s both vt-fade-in; }
+
+/* No hover zoom on the card photo while it is being captured. */
+html[data-vt] article img { transform: none !important; transition: none !important; }
 
 /* Text and tags: move at their natural size and crossfade, never stretch */
 ::view-transition-old(project-title),

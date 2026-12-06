@@ -85,6 +85,8 @@ export default function ProjectsSection() {
   // their counterparts in the case study, so each part travels to its new spot.
   const nameCard = (card: HTMLElement, on: boolean) => {
     card.querySelectorAll<HTMLElement>('[data-vt]').forEach((el) => {
+      if (!on) delete el.dataset.vtSkip
+      if (el.dataset.vtSkip) return
       const idx = el.dataset.vtIndex
       el.style.viewTransitionName = on ? `project-${el.dataset.vt}${idx !== undefined ? `-${idx}` : ''}` : ''
     })
@@ -119,6 +121,28 @@ export default function ProjectsSection() {
     if (!sharedTransition || !canMorph() || !card) {
       setSelectedProject(null)
       return
+    }
+    // Only morph the parts that are on screen. After scrolling deep into a
+    // case the hero is far above, and flying it down from there looks rushed,
+    // so those parts simply fade out with the case instead.
+    const root = document.querySelector<HTMLElement>('[data-overlay-container]')
+    const named = root ? Array.from(root.querySelectorAll<HTMLElement>('[style*="view-transition-name"]')) : []
+    const scrolled = root ? root.scrollTop : 0
+    let keepImage = true
+    named.forEach((el) => {
+      const name = el.style.viewTransitionName
+      if (name === 'project-image') {
+        const r = el.getBoundingClientRect()
+        keepImage = r.bottom > window.innerHeight * 0.35
+        if (!keepImage) el.style.viewTransitionName = 'none'
+      } else if (scrolled > 40) {
+        el.style.viewTransitionName = 'none'
+      }
+    })
+    if (!keepImage || scrolled > 40) {
+      card.querySelectorAll<HTMLElement>('[data-vt]').forEach((el) => {
+        if (el.dataset.vt === 'image' ? !keepImage : true) el.dataset.vtSkip = '1'
+      })
     }
     document.documentElement.dataset.vt = 'project-close'
     const t = (document as any).startViewTransition(() => {

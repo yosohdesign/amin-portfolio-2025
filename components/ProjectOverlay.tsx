@@ -805,7 +805,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                      <Box w="full">
                 <Box
                         w="full"
-                         h={{ base: "250px", md: "350px", lg: "450px", xl: "600px" }}
+                        aspectRatio={3 / 2}
                         borderRadius="2xl"
                         overflow="hidden"
                   style={vtName('project-image')}

@@ -132,11 +132,12 @@ const ProjectCard = forwardRef<HTMLDivElement, ProjectCardProps>(
           </GridItem>
 
           {/* Image */}
-          <GridItem order={{ base: 1, lg: 2 }}>
+          <GridItem order={{ base: 1, lg: 2 }} alignSelf="center">
+            {/* Same 3:2 shape as the photo and as the case study hero, so the
+                picture keeps its crop while it morphs between the two. */}
             <Box
               w="full"
-              h={{ base: '240px', md: '360px', lg: '100%' }}
-              minH={{ lg: '440px' }}
+              aspectRatio={3 / 2}
               borderRadius="2xl"
               overflow="hidden"
               bg="gray.100"
