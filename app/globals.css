@@ -134,8 +134,14 @@ p {
 ::view-transition-new(project-image) {
   height: 100%;
   object-fit: cover;
-  animation-duration: 0.7s;
 }
+/* The card and the case crop the same picture differently, so a cross-fade
+   shows both crops at half strength, which reads as a shadow. Show only the
+   larger snapshot for the whole move instead. */
+html[data-vt='project-open']::view-transition-old(project-image) { animation: none; opacity: 0; }
+html[data-vt='project-open']::view-transition-new(project-image) { animation: none; opacity: 1; }
+html[data-vt='project-close']::view-transition-old(project-image) { animation: none; opacity: 1; }
+html[data-vt='project-close']::view-transition-new(project-image) { animation: none; opacity: 0; }
 
 /* Text and tags: move at their natural size and crossfade, never stretch */
 ::view-transition-old(project-title),
@@ -205,7 +211,4 @@ html[data-vt='project-close']::view-transition-new(root) {
   background-color: #dceafe;
   color: #1e3a8a;
 }
-::highlight(case-tag-current) {
-  background-color: #b9d3fb;
-  color: #172554;
-}
+

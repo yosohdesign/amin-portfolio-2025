@@ -19,7 +19,6 @@ import { CloseIcon, ArrowBackIcon } from '@chakra-ui/icons'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
-import { CaretDown, CaretUp, X } from '@phosphor-icons/react'
 import { TAG_PATTERNS, findTagRanges } from '@/lib/case-tag-highlights'
 
 // Tuned per clip so each tap lands about every 1.5 s. The clips were authored
@@ -97,65 +96,56 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   }, [showBody])
   // Tag highlights: select a tag to mark the passages of the case that show it.
   // Uses the CSS Custom Highlight API, so the text itself is never rewritten.
-  const tagRangesRef = useRef<Range[]>([])
-  const [tagHits, setTagHits] = useState(0)
-  const [tagIndex, setTagIndex] = useState(0)
-
-  const scrollToRange = (range: Range) => {
+  const headerTagsRef = useRef<HTMLDivElement>(null)
+  const [tagsPinned, setTagsPinned] = useState(false)
+  // The fixed bar spans the window; leave room for the case's scrollbar so
+  // the close button lines up with the content's right edge.
+  const [scrollbarW, setScrollbarW] = useState(0)
+  useEffect(() => {
     const root = scrollRootRef.current
-    if (!root) return
-    const rect = range.getBoundingClientRect()
-    const rootRect = root.getBoundingClientRect()
-    const top = rect.top - rootRect.top + root.scrollTop - root.clientHeight * 0.35
-    root.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-  }
+    if (root) setScrollbarW(root.offsetWidth - root.clientWidth)
+  }, [showBody])
 
-  const markCurrent = (i: number) => {
-    const reg = (typeof CSS !== 'undefined' && 'highlights' in CSS) ? CSS.highlights : null
-    const r = tagRangesRef.current[i]
-    if (!reg) return
-    if (r) reg.set('case-tag-current', new Highlight(r))
-    else reg.delete('case-tag-current')
-  }
-
-  const stepTag = (dir: 1 | -1) => {
-    const n = tagRangesRef.current.length
-    if (!n) return
-    const next = (tagIndex + dir + n) % n
-    setTagIndex(next)
-    markCurrent(next)
-    scrollToRange(tagRangesRef.current[next])
-  }
+  useEffect(() => {
+    const el = headerTagsRef.current
+    const root = scrollRootRef.current
+    if (!el || !root) return
+    const io = new IntersectionObserver(
+      ([entry]) => setTagsPinned(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      { root, rootMargin: '-72px 0px 0px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
 
   useEffect(() => {
     const reg = (typeof CSS !== 'undefined' && 'highlights' in CSS) ? CSS.highlights : null
-    const clear = () => {
-      reg?.delete('case-tag')
-      reg?.delete('case-tag-current')
-    }
     const pattern = activeTag ? TAG_PATTERNS[project.title]?.[activeTag] : undefined
-    if (!activeTag || !pattern || !showBody || !bodyRef.current) {
-      tagRangesRef.current = []
-      setTagHits(0)
-      clear()
+    if (!reg || !pattern || !showBody || !bodyRef.current) {
+      reg?.delete('case-tag')
       return
     }
     // Wait a frame so the body has laid out after mounting.
     const id = requestAnimationFrame(() => {
-      if (!bodyRef.current) return
+      const root = scrollRootRef.current
+      if (!bodyRef.current || !root) return
       const ranges = findTagRanges(bodyRef.current, pattern)
-      tagRangesRef.current = ranges
-      setTagHits(ranges.length)
-      setTagIndex(0)
-      if (reg) reg.set('case-tag', new Highlight(...ranges))
-      markCurrent(0)
-      if (ranges[0]) scrollToRange(ranges[0])
+      reg.set('case-tag', new Highlight(...ranges))
+      // Bring the first marked passage into view if none is on screen yet.
+      const rootRect = root.getBoundingClientRect()
+      const onScreen = ranges.some((r) => {
+        const b = r.getBoundingClientRect()
+        return b.bottom > rootRect.top + 80 && b.top < rootRect.bottom - 40
+      })
+      if (!onScreen && ranges[0]) {
+        const b = ranges[0].getBoundingClientRect()
+        root.scrollTo({ top: Math.max(0, b.top - rootRect.top + root.scrollTop - root.clientHeight * 0.3), behavior: 'smooth' })
+      }
     })
     return () => {
       cancelAnimationFrame(id)
-      clear()
+      reg.delete('case-tag')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTag, showBody, project.title])
 
   const tlDrRef = useRef<HTMLDivElement>(null)
@@ -555,58 +545,78 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         }}
       />
       
-      {/* Close Button - Fixed outside scrollable container */}
-      <IconButton
-        aria-label="Close overlay"
-        icon={<CloseIcon />}
-        position="fixed"
-        top={6}
-        right={6}
-        zIndex={1002}
-        bg="white"
-        color="gray.800"
-        border="1px solid"
-        borderColor="gray.300"
-        borderRadius="lg"
-        size="md"
-        _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
-        onClick={handleClose}
-      />
-
-      {/* Tag highlight navigator: shown while a tag is selected */}
-      {activeTag && showBody && (
-        <HStack
-          role="status"
-          aria-live="polite"
-          position="fixed"
-          bottom={{ base: 4, md: 6 }}
-          left="50%"
-          transform="translateX(-50%)"
-          zIndex={1002}
-          spacing={1}
-          pl={4}
-          pr={1.5}
-          py={1.5}
-          bg="white"
-          border="1px solid"
-          borderColor="gray.200"
-          borderRadius="xl"
-          boxShadow="0 8px 30px rgba(15, 23, 42, 0.12)"
-          maxW="calc(100vw - 32px)"
-          sx={{ animation: 'tagBarIn 0.25s ease-out', '@keyframes tagBarIn': { from: { opacity: 0, transform: 'translate(-50%, 8px)' }, to: { opacity: 1, transform: 'translate(-50%, 0)' } } }}
+      {/* Top bar: close button aligned with the content's right edge. Once the
+          tags in the header scroll away, the project's tags follow along here
+          so any of them can highlight its passages from anywhere in the case. */}
+      <Box position="fixed" top={0} left={0} right={0} zIndex={1002} pointerEvents="none">
+        <Box
+          bg={tagsPinned ? 'rgba(255,255,255,0.88)' : 'transparent'}
+          backdropFilter={tagsPinned ? 'saturate(180%) blur(12px)' : 'none'}
+          borderBottom="1px solid"
+          borderColor={tagsPinned ? 'gray.200' : 'transparent'}
+          transition="background-color 0.2s ease, border-color 0.2s ease"
+          pr={`${scrollbarW}px`}
         >
-          <Box w="8px" h="8px" borderRadius="full" bg="#2F66C9" flexShrink={0} mr={1} />
-          <Text fontSize="sm" color="gray.800" fontWeight="medium" whiteSpace="nowrap" overflow="hidden" textOverflow="ellipsis" minW={0}>
-            {activeTag}
-          </Text>
-          <Text fontSize="sm" color="gray.500" whiteSpace="nowrap" pl={2} pr={1}>
-            {tagHits === 0 ? 'No passages' : `${tagIndex + 1} of ${tagHits}`}
-          </Text>
-          <IconButton aria-label="Previous passage" size="sm" variant="ghost" icon={<CaretUp size={16} />} isDisabled={tagHits < 2} onClick={() => stepTag(-1)} />
-          <IconButton aria-label="Next passage" size="sm" variant="ghost" icon={<CaretDown size={16} />} isDisabled={tagHits < 2} onClick={() => stepTag(1)} />
-          <IconButton aria-label="Clear highlight" size="sm" variant="ghost" icon={<X size={16} />} onClick={() => setActiveTag(null)} />
-        </HStack>
-      )}
+          <HStack maxW="1000px" mx="auto" px={{ base: 4, md: 4, lg: 0 }} boxSizing="content-box" py={{ base: 3, md: 4 }} spacing={4} justify="space-between">
+            <HStack
+              spacing={2}
+              minW={0}
+              flex={1}
+              overflowX="auto"
+              pointerEvents={tagsPinned ? 'auto' : 'none'}
+              opacity={tagsPinned ? 1 : 0}
+              transform={tagsPinned ? 'translateY(0)' : 'translateY(-6px)'}
+              transition="opacity 0.2s ease, transform 0.2s ease"
+              aria-hidden={!tagsPinned}
+              sx={{
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
+                // Soft edge where the row continues off screen on small widths.
+                '@media (max-width: 61.99em)': { maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)' },
+              }}
+            >
+              {project.tags.map((tag) => (
+                <Tag
+                  key={tag}
+                  as="button"
+                  type="button"
+                  tabIndex={tagsPinned ? 0 : -1}
+                  aria-pressed={activeTag === tag}
+                  onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
+                  size="md"
+                  flexShrink={0}
+                  bg={activeTag === tag ? '#2F66C9' : '#EBF3FF'}
+                  color={activeTag === tag ? 'white' : '#2F66C9'}
+                  borderRadius="lg"
+                  fontWeight="medium"
+                  fontSize="sm"
+                  px={3}
+                  py={1.5}
+                  transitionProperty="background-color, color"
+                  transitionDuration="0.15s"
+                  _hover={{ bg: activeTag === tag ? '#2858B0' : '#DCEAFE', cursor: 'pointer' }}
+                >
+                  {tag}
+                </Tag>
+              ))}
+            </HStack>
+            <IconButton
+              aria-label="Close case study"
+              icon={<CloseIcon boxSize={3} />}
+              pointerEvents="auto"
+              flexShrink={0}
+              bg="white"
+              color="gray.800"
+              border="1px solid"
+              borderColor="gray.300"
+              borderRadius="lg"
+              size="md"
+              _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
+              onClick={handleClose}
+            />
+          </HStack>
+        </Box>
+      </Box>
 
       {/* Container background */}
       <Box
@@ -733,7 +743,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                           </Text>
 
                         {/* Tags */}
-                        <HStack spacing={3} flexWrap="wrap" gap={3} mb={{ base: 0, lg: 6 }} align="flex-start">
+                        <HStack ref={headerTagsRef} spacing={3} flexWrap="wrap" gap={3} mb={{ base: 0, lg: 6 }} align="flex-start">
                           {project.tags.map((tag, index) => (
                     <Tag
                       key={index}
@@ -793,7 +803,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
 
               {/* Second Section - Additional Case Study Content (Full Width) */}
               {showBody && (
-              <VStack ref={bodyRef} align="start" spacing={0} pt={{ base: 10, md: 14 }} pb={20} w="full" maxW="1000px" mx="auto" sx={CASE_READING_SX}>
+              <VStack ref={bodyRef} align="start" spacing={12} pt={16} pb={20} w="full" maxW="1000px" mx="auto">
                 {project.title === 'Engaging health tracking' ? (
                   <>
                     
@@ -2171,94 +2181,3 @@ function CaseGlance({ title, timeline }: { title: string; timeline: string }) {
     </Box>
   )
 }
-
-// ---------- Reading layout for the case body ----------
-// One calm column of sections separated by hairlines. On large screens the
-// section heading sits in a narrow left column, like the Process section on
-// the home page, so a reader can scan the headings down the left edge.
-const CASE_READING_SX = {
-  counterReset: 'case-section',
-  '& > [data-section]': {
-    width: '100%',
-    pt: { base: 10, md: 14 },
-    pb: { base: 2, md: 4 },
-    borderTop: '1px solid',
-    borderColor: 'gray.200',
-    mt: '0 !important',
-  },
-  '& > [data-section="tl-dr"]': { borderTop: 'none', pt: 0 },
-  // TL;DR becomes the lead paragraph instead of a grey box.
-  '& > [data-section="tl-dr"] > div': {
-    bg: 'transparent',
-    border: 'none',
-    p: 0,
-    mb: { base: 4, md: 6 },
-  },
-  '& > [data-section="tl-dr"] > div > p:first-of-type': {
-    fontSize: 'xs',
-    fontWeight: 'semibold',
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-    color: 'gray.500',
-    mb: 3,
-  },
-  '& > [data-section="tl-dr"] > div > p:last-of-type': {
-    fontSize: { base: 'lg', md: 'xl', lg: '2xl' },
-    lineHeight: 1.55,
-    color: 'gray.800',
-    fontWeight: 'light',
-    letterSpacing: '-0.01em',
-  },
-  // Media that sits between sections keeps its full width.
-  '& > :not([data-section])': { mt: { base: 6, md: 10 }, mb: { base: 4, md: 6 } },
-  // Text column of each section.
-  '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type': {
-    pt: '0 !important',
-    width: '100%',
-  },
-  '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > p': { mb: '0 !important' },
-  '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > p:first-of-type': {
-    counterIncrement: 'case-section',
-    fontSize: { base: 'xl', md: '2xl' },
-    color: 'gray.900',
-    fontWeight: 'normal',
-    letterSpacing: '-0.01em',
-    _before: {
-      content: 'counter(case-section, decimal-leading-zero)',
-      display: 'block',
-      fontSize: 'sm',
-      fontWeight: 'medium',
-      color: '#3575D9',
-      letterSpacing: '0.02em',
-      mb: 2,
-    },
-  },
-  '@media (min-width: 62em)': {
-    '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type': {
-      display: 'grid',
-      gridTemplateColumns: '220px minmax(0, 1fr)',
-      columnGap: '56px',
-      rowGap: 0,
-      alignItems: 'start',
-    },
-    // Stacks space their children with gap, which would also open up the
-    // empty rows the heading spans, so space the body with margins instead.
-    '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > :nth-child(n+3)': {
-      mt: '24px',
-    },
-    '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > *': {
-      gridColumn: 2,
-      marginInlineStart: 0,
-    },
-    '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > p:first-of-type': {
-      gridColumn: 1,
-      gridRow: '1 / span 40',
-      position: 'sticky',
-      top: '96px',
-      mt: '0 !important',
-    },
-    '& > [data-section]:not([data-section="tl-dr"]) > .chakra-stack:first-of-type > :nth-child(2)': {
-      mt: '0 !important',
-    },
-  },
-} as const
