@@ -4,47 +4,35 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
-    "build:vercel": "NEXT_TELEMETRY_DISABLED=1 NEXT_BUILD_TRACES=false next build",
-    "build:simple": "NEXT_TELEMETRY_DISABLED=1 NEXT_BUILD_TRACES=false NODE_OPTIONS='--max-old-space-size=4096' next build --no-lint",
-    "build:custom": "node scripts/build.js",
-    "start": "next start",
-    "lint": "next lint",
-    "build:analyze": "ANALYZE=true next build"
+    "build": "next build",
+    "build:vercel": "next build",
+    "build:simple": "next build",
+    "start": "next start"
   },
   "dependencies": {
-    "@chakra-ui/icons": "^2.1.0",
-    "@chakra-ui/react": "^2.8.0",
+    "@chakra-ui/icons": "^2.2.4",
+    "@chakra-ui/react": "^2.10.10",
     "@emotion/react": "^11.11.0",
     "@emotion/styled": "^11.11.0",
     "@google/generative-ai": "^0.24.1",
     "@phosphor-icons/react": "^2.1.10",
-    "@supabase/supabase-js": "^2.55.0",
-    "dotenv": "^17.2.1",
-    "framer-motion": "^12.23.12",
+    "framer-motion": "^15.0.1",
     "lottie-react": "^2.4.1",
-    "next": "^14.2.32",
+    "next": "^16.5.0",
     "pdfjs-dist": "^5.4.54",
-    "react": "^18",
-    "react-dom": "^18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-icons": "^5.5.0",
     "react-player": "^3.3.1",
-    "sharp": "^0.34.3",
     "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
-    "@typescript-eslint/eslint-plugin": "^6.0.0",
-    "@typescript-eslint/parser": "^6.0.0",
-    "eslint": "^8",
-    "eslint-config-next": "14.0.0",
-    "typescript": "^5",
-    "vercel": "^46.0.2"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5"
   },
   "engines": {
-    "node": ">=20.0.0",
-    "npm": ">=8.0.0"
+    "node": ">=20.9.0"
   }
 }

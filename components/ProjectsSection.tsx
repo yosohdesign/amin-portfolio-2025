@@ -22,7 +22,7 @@ export default function ProjectsSection() {
       title: 'Engaging health tracking',
       description: 'Making daily care feel easier for dialysis patients. I designed a fluid intake tracker for the d.CARE app that helps patients log fluid intake consistently in a clear and encouraging way.',
       tags: ['Behavioral design', 'Healthcare UX', 'Gamification', 'Accessibility', 'Remote testing', 'Design systems'],
-      imageSrc: getPublicUrl('IMAGES', 'images/diaverum.png', 'w=800,h=600,fit=cover,format=webp'),
+      imageSrc: getPublicUrl('IMAGES', 'images/diaverum.webp', 'w=800,h=600,fit=cover,format=webp'),
       imageAlt: 'Engaging health tracking - Dialysis Patient App'
     },
     {
@@ -30,7 +30,7 @@ export default function ProjectsSection() {
       title: 'Smarter customer portal',
       description: 'I designed a proof of concept for Alfa Laval\'s customer portal, creating flows for documentation, service, and support. The concept was well received and later moved into their production pipeline.',
       tags: ['Design sprint', 'B2B UX', 'Service design', 'Stakeholder workshops', 'Concept design', 'Enterprise UX'],
-      imageSrc: getPublicUrl('IMAGES', 'images/alfalaval.png', 'w=800,h=600,fit=cover,format=webp'),
+      imageSrc: getPublicUrl('IMAGES', 'images/alfalaval.webp', 'w=800,h=600,fit=cover,format=webp'),
       imageAlt: 'Smarter customer portal - Alfa Laval Customer Portal Design'
     },
     {
@@ -38,7 +38,7 @@ export default function ProjectsSection() {
       title: 'Tool rentals made digital',
       description: 'I worked with Clas Ohlson to create the first full rental journey, including staff tools and customer booking flows. These designs guided the rollout of the service across three markets.',
       tags: ['Rental platform', 'Staff interface', 'Rapid prototyping', 'Multi-stakeholder', 'E-commerce', 'Service design'],
-      imageSrc: getPublicUrl('IMAGES', 'images/clasohlson.png', 'w=800,h=600,fit=cover,format=webp'),
+      imageSrc: getPublicUrl('IMAGES', 'images/clasohlson.webp', 'w=800,h=600,fit=cover,format=webp'),
       imageAlt: 'Tool rentals made digital - Tool Rental Service Design'
     },
     {
@@ -46,7 +46,7 @@ export default function ProjectsSection() {
       title: 'Simplifying energy reports',
       description: 'I designed a reporting feature for Modity\'s customer portal that turned complex energy trading data into clear portfolio insights. The solution was implemented and well received by both Modity and their customers.',
       tags: ['Data visualization', 'Financial UX', 'Domain research', 'User stories', 'Technical design', 'B2B analytics'],
-      imageSrc: getPublicUrl('IMAGES', 'images/modity.png', 'w=800,h=600,fit=cover,format=webp'),
+      imageSrc: getPublicUrl('IMAGES', 'images/modity.webp', 'w=800,h=600,fit=cover,format=webp'),
       imageAlt: 'Simplifying energy reports - Energy Portfolio Management Interface'
     }
   ]
