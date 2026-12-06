@@ -20,16 +20,17 @@ html, body {
 
 /* Custom scrollbar for webkit browsers */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 4px;
+  background: #d4d4d8;
+  border-radius: 999px;
+  border: 3px solid #fff;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -43,47 +44,66 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Optimize animations */
-* {
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
+/* Headings wrap evenly instead of leaving a single orphan word */
+h1, h2, h3 {
+  text-wrap: balance;
 }
 
-/* Shimmer effect for role match button */
-@keyframes shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+p {
+  text-wrap: pretty;
 }
 
-.shimmer-button {
+::selection {
+  background: #dbeafe;
+  color: #0f172a;
+}
+
+/* Visible keyboard focus everywhere, invisible for mouse users */
+:focus-visible {
+  outline: 2px solid #0f172a;
+  outline-offset: 3px;
+}
+
+/* Role match button: soft animated gradient ring instead of the old shimmer */
+@property --rm-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.role-match-button {
   position: relative;
-  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    conic-gradient(from var(--rm-angle), #93c5fd, #c4b5fd, #f9a8d4, #fcd34d, #93c5fd) border-box !important;
+  box-shadow: 0 6px 20px -8px rgba(99, 102, 241, 0.35);
+  animation: rm-spin 6s linear infinite;
 }
 
-.shimmer-button::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.6),
-    transparent
-  );
-  transform: translateX(-100%);
-  animation: shimmer 3s infinite;
-  pointer-events: none;
-  z-index: 1;
-  border-radius: inherit;
+.role-match-button:hover {
+  background:
+    linear-gradient(#f8fafc, #f8fafc) padding-box,
+    conic-gradient(from var(--rm-angle), #93c5fd, #c4b5fd, #f9a8d4, #fcd34d, #93c5fd) border-box !important;
 }
 
-.shimmer-button:hover::before {
-  animation-duration: 1.5s;
+.role-match-icon {
+  color: #6366f1;
+}
+
+@keyframes rm-spin {
+  to {
+    --rm-angle: 360deg;
+  }
+}
+
+/* Respect people who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

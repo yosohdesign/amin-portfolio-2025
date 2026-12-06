@@ -1,16 +1,13 @@
 'use client'
 
-import { Box, Container, Heading, VStack, SimpleGrid, useColorModeValue } from '@chakra-ui/react'
-import { motion } from 'framer-motion'
+import { Box, Container, Heading, VStack, HStack, Text, useColorModeValue } from '@chakra-ui/react'
 import { useRef, useState, useEffect } from 'react'
-import { useScrollEffect } from '@/lib/hooks/useScrollEffect'
 import ProjectCard from './ProjectCard'
 import ProjectOverlay from './ProjectOverlay'
 import { getPublicUrl } from '@/lib/storage'
 
 export default function ProjectsSection() {
   const textColor = useColorModeValue('gray.600', 'gray.300')
-  const { getScrollEffect } = useScrollEffect()
   const projectRefs = useRef<(HTMLDivElement | null)[]>([])
   const [selectedProject, setSelectedProject] = useState<typeof projects[0] | null>(null)
   const [isVisible, setIsVisible] = useState(false)
@@ -77,20 +74,27 @@ export default function ProjectsSection() {
       <Container maxW="container.2xl" px={{ base: 4, lg: 8 }}>
         <VStack spacing={12} align="stretch">
           {/* Section Header */}
-          <VStack spacing={6} align="start">
+          <HStack
+            justify="space-between"
+            align="end"
+            opacity={isVisible ? 1 : 0}
+            transform={isVisible ? 'translateY(0)' : 'translateY(30px)'}
+            transition="opacity 0.6s ease-out, transform 0.6s ease-out"
+          >
             <Heading
               as="h2"
-              size="2xl"
-              fontWeight="medium"
-              color="black"
-              fontSize={{ base: '3xl', md: '3xl', lg: '4xl', xl: '5xl' }}
-              opacity={isVisible ? 1 : 0}
-              transform={isVisible ? 'translateY(0)' : 'translateY(30px)'}
-              transition="opacity 0.6s ease-out, transform 0.6s ease-out"
+              fontWeight="normal"
+              color="gray.900"
+              letterSpacing="-0.03em"
+              lineHeight="1"
+              fontSize={{ base: '4xl', lg: '5xl', xl: '6xl' }}
             >
-              Selected work & Projects
+              Selected work
             </Heading>
-          </VStack>
+            <Text color="gray.500" fontSize={{ base: 'md', lg: 'lg' }} pb={1}>
+              {String(projects.length).padStart(2, '0')} case studies
+            </Text>
+          </HStack>
 
           {/* Featured Project Card */}
           <Box
@@ -101,14 +105,14 @@ export default function ProjectsSection() {
           >
             <ProjectCard
               ref={(el) => { projectRefs.current[0] = el }}
+              index={0}
               {...projects[0]}
-              scrollEffect={getScrollEffect(projectRefs.current[0])}
               onClick={() => setSelectedProject(projects[0])}
             />
           </Box>
 
           {/* Additional Case Study Cards */}
-          <VStack spacing={12} align="stretch">
+          <VStack spacing={{ base: 6, lg: 8 }} align="stretch">
             {projects.slice(1).map((project, index) => (
               <Box 
                 key={index + 1}
@@ -119,8 +123,8 @@ export default function ProjectsSection() {
               >
                 <ProjectCard
                   ref={(el) => { projectRefs.current[index + 1] = el }}
+                  index={index + 1}
                   {...project}
-                  scrollEffect={getScrollEffect(projectRefs.current[index + 1])}
                   onClick={() => setSelectedProject(project)}
                 />
               </Box>

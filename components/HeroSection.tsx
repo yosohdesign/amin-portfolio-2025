@@ -12,18 +12,18 @@ import {
   useColorModeValue,
   useDisclosure,
   Icon,
+  HStack,
+  Link,
 } from '@chakra-ui/react'
-import { Sparkle } from '@phosphor-icons/react'
+import { Sparkle, ArrowDown } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import FloatingNavbar from './FloatingNavbar'
 import Gallery from './Gallery'
 import RoleMatcherModal from './RoleMatcherModal'
-import { useScrollEffect } from '@/lib/hooks/useScrollEffect'
 import { getPublicUrl } from '@/lib/storage'
 
 export default function HeroSection() {
   const textColor = useColorModeValue('gray.600', 'gray.300')
-  const { getHeroScrollEffect } = useScrollEffect()
   const [isVisible, setIsVisible] = useState(false)
   const { isOpen: isRoleMatchOpen, onOpen: onRoleMatchOpen, onClose: onRoleMatchClose } = useDisclosure()
 
@@ -61,8 +61,6 @@ export default function HeroSection() {
     }
   }, [isVisible, galleryImages])
 
-  const { scale, translateY, opacity } = getHeroScrollEffect()
-
   return (
     <>
       {/* Floating Navbar for scroll state - positioned outside transformed container */}
@@ -77,12 +75,6 @@ export default function HeroSection() {
         alignItems={{ base: "start", lg: "center" }}
         position="relative"
         overflow={{ base: "visible", lg: "hidden" }}
-        style={{
-          transform: `scale(${scale}) translateY(${translateY}px)`,
-          opacity: opacity,
-          transition: 'transform 0.3s ease-out, opacity 0.3s ease-out',
-          transformOrigin: 'center top',
-        }}
       >
 
 
@@ -119,11 +111,11 @@ export default function HeroSection() {
                 </Text>
                 <Heading
                   as="h1"
-                  fontSize={{ base: "48px", lg: "100px" }}
+                  fontSize={{ base: "52px", md: "72px", lg: "88px", xl: "104px", "2xl": "112px" }}
                   fontWeight="normal"
-                  color="gray.800"
-                  lineHeight="1.1"
-                  letterSpacing="tight"
+                  color="gray.900"
+                  lineHeight="1.0"
+                  letterSpacing="-0.035em"
                   opacity={isVisible ? 1 : 0}
                   transform={isVisible ? 'translateY(0)' : 'translateY(30px)'}
                   transition="opacity 0.8s ease-out, transform 0.8s ease-out"
@@ -146,32 +138,55 @@ export default function HeroSection() {
                   Designing with clarity and intent, I bring structure to complex problems and create experiences people can rely on.
                 </Text>
                 
-                {/* Role Match Button */}
-                <Button
-                  onClick={onRoleMatchOpen}
-                  bg="white"
-                  color="gray.800"
-                  border="1px solid"
-                  borderColor="gray.400"
-                  borderRadius="lg"
-                  px={8}
-                  py={4}
-                  fontSize="lg"
-                  fontWeight="medium"
-                  _hover={{ 
-                    bg: 'gray.50',
-                    borderColor: 'gray.500',
-                    transform: 'translateY(-1px)'
-                  }}
+                {/* Role Match */}
+                <VStack
+                  align="start"
+                  spacing={3}
+                  pt={2}
                   opacity={isVisible ? 1 : 0}
                   transform={isVisible ? 'translateY(0)' : 'translateY(30px)'}
                   transition="opacity 0.8s ease-out, transform 0.8s ease-out"
                   transitionDelay="0.8s"
-                  leftIcon={<Sparkle color="blue.400" weight="regular" />}
-                  className="shimmer-button"
                 >
-                  Role match me
-                </Button>
+                  <HStack spacing={{ base: 3, md: 5 }} flexWrap="wrap" rowGap={3}>
+                    <Button
+                      onClick={onRoleMatchOpen}
+                      className="role-match-button"
+                      bg="white"
+                      color="gray.900"
+                      borderRadius="xl"
+                      h={{ base: '52px', lg: '56px' }}
+                      px={7}
+                      fontSize="lg"
+                      fontWeight="medium"
+                      leftIcon={<Sparkle size={20} weight="fill" className="role-match-icon" />}
+                      _hover={{ bg: 'gray.50', transform: 'translateY(-1px)' }}
+                      _active={{ transform: 'translateY(0)' }}
+                    >
+                      Role match me
+                    </Button>
+                    <Link
+                      href="#projects"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' })
+                      }}
+                      display="inline-flex"
+                      alignItems="center"
+                      gap={2}
+                      fontSize="lg"
+                      fontWeight="medium"
+                      color="gray.600"
+                      _hover={{ color: 'gray.900', textDecoration: 'none' }}
+                      sx={{ '& svg': { transition: 'transform 0.25s ease' }, '&:hover svg': { transform: 'translateY(3px)' } }}
+                    >
+                      See my work <ArrowDown size={18} />
+                    </Link>
+                  </HStack>
+                  <Text fontSize="sm" color="gray.500">
+                    Hiring? Paste a job ad and get an honest fit check in seconds.
+                  </Text>
+                </VStack>
               </VStack>
             </GridItem>
 

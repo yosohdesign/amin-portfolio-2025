@@ -105,9 +105,9 @@ export default function AboutSection() {
                 as="h2"
                 fontSize={{ base: "4xl", md: "5xl", lg: "6xl" }}
                 fontWeight="normal"
-                color="gray.800"
-                lineHeight="1.1"
-                letterSpacing="tight"
+                color="gray.900"
+                lineHeight="1.05"
+                letterSpacing="-0.03em"
                 w="full"
                 opacity={isVisible ? 1 : 0}
                 transform={isVisible ? 'translateX(0)' : 'translateX(40px)'}
