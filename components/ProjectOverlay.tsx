@@ -98,20 +98,10 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   // Uses the CSS Custom Highlight API, so the text itself is never rewritten.
   const headerTagsRef = useRef<HTMLDivElement>(null)
   const [tagsPinned, setTagsPinned] = useState(false)
-  // The fixed bar spans the window; leave room for the case's scrollbar so
-  // the close button lines up with the content's right edge.
-  const [scrollbarW, setScrollbarW] = useState(0)
-  useEffect(() => {
-    const root = scrollRootRef.current
-    if (root) setScrollbarW(root.offsetWidth - root.clientWidth)
-  }, [showBody])
 
   // On scroll: pin the tag row once the header tags have left the screen, and
   // keep the close button level with the title until it reaches the top bar,
   // where it then stays.
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const closeBtnRef = useRef<HTMLButtonElement>(null)
-  const closeShiftRef = useRef(0)
   useEffect(() => {
     const root = scrollRootRef.current
     if (!root) return
@@ -121,16 +111,6 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
       const rootTop = root.getBoundingClientRect().top
       const tags = headerTagsRef.current
       if (tags) setTagsPinned(tags.getBoundingClientRect().bottom < rootTop + 72)
-      const title = titleRef.current
-      const btn = closeBtnRef.current
-      if (title && btn) {
-        const t = title.getBoundingClientRect()
-        const b = btn.getBoundingClientRect()
-        const naturalTop = b.top - closeShiftRef.current
-        const shift = Math.max(0, t.top + t.height / 2 - b.height / 2 - naturalTop)
-        closeShiftRef.current = shift
-        btn.style.transform = shift ? `translateY(${shift}px)` : ''
-      }
     }
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
     update()
@@ -570,80 +550,6 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
         }}
       />
       
-      {/* Top bar: close button aligned with the content's right edge. Once the
-          tags in the header scroll away, the project's tags follow along here
-          so any of them can highlight its passages from anywhere in the case. */}
-      <Box position="fixed" top={0} left={0} right={0} zIndex={1002} pointerEvents="none">
-        <Box
-          bg={tagsPinned ? 'rgba(255,255,255,0.88)' : 'transparent'}
-          backdropFilter={tagsPinned ? 'saturate(180%) blur(12px)' : 'none'}
-          borderBottom="1px solid"
-          borderColor={tagsPinned ? 'gray.200' : 'transparent'}
-          transition="background-color 0.2s ease, border-color 0.2s ease"
-          pr={`${scrollbarW}px`}
-        >
-          <HStack maxW="1000px" mx="auto" px={{ base: 4, md: 4, lg: 0 }} boxSizing="content-box" py={{ base: 3, md: 4 }} spacing={4} justify="space-between">
-            <HStack
-              spacing={2}
-              minW={0}
-              flex={1}
-              overflowX="auto"
-              pointerEvents={tagsPinned ? 'auto' : 'none'}
-              opacity={tagsPinned ? 1 : 0}
-              transform={tagsPinned ? 'translateY(0)' : 'translateY(-6px)'}
-              transition="opacity 0.2s ease, transform 0.2s ease"
-              aria-hidden={!tagsPinned}
-              sx={{
-                scrollbarWidth: 'none',
-                '&::-webkit-scrollbar': { display: 'none' },
-                // Soft edge where the row continues off screen on small widths.
-                '@media (max-width: 61.99em)': { maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)' },
-              }}
-            >
-              {project.tags.map((tag) => (
-                <Tag
-                  key={tag}
-                  as="button"
-                  type="button"
-                  tabIndex={tagsPinned ? 0 : -1}
-                  aria-pressed={activeTag === tag}
-                  onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
-                  size="md"
-                  flexShrink={0}
-                  bg={activeTag === tag ? '#2F66C9' : '#EBF3FF'}
-                  color={activeTag === tag ? 'white' : '#2F66C9'}
-                  borderRadius="lg"
-                  fontWeight="medium"
-                  fontSize="sm"
-                  px={3}
-                  py={1.5}
-                  transitionProperty="background-color, color"
-                  transitionDuration="0.15s"
-                  _hover={{ bg: activeTag === tag ? '#2858B0' : '#DCEAFE', cursor: 'pointer' }}
-                >
-                  {tag}
-                </Tag>
-              ))}
-            </HStack>
-            <IconButton
-              ref={closeBtnRef}
-              aria-label="Close case study"
-              icon={<CloseIcon boxSize={3} />}
-              pointerEvents="auto"
-              flexShrink={0}
-              bg="white"
-              color="gray.800"
-              border="1px solid"
-              borderColor="gray.300"
-              borderRadius="lg"
-              size="md"
-              _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
-              onClick={handleClose}
-            />
-          </HStack>
-        </Box>
-      </Box>
-
       {/* Container background */}
       <Box
         width="100vw"
@@ -697,6 +603,86 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
       >
 
                         <Container maxW="container.2xl" py={8} pt={16}>
+                        {/* Pinned tag row: appears once the header tags scroll away, so
+                            any tag can highlight its passages from anywhere in the case. */}
+                        <Box position="sticky" top={0} h={0} zIndex={5} mt={-16} mb={16}>
+                          <Box
+                            position="absolute"
+                            top={0}
+                            left={-4}
+                            right={-4}
+                            px={4}
+                            bg={tagsPinned ? 'rgba(255,255,255,0.9)' : 'transparent'}
+                            backdropFilter={tagsPinned ? 'saturate(180%) blur(12px)' : 'none'}
+                            borderBottom="1px solid"
+                            borderColor={tagsPinned ? 'gray.200' : 'transparent'}
+                            transition="background-color 0.2s ease, border-color 0.2s ease"
+                            pointerEvents={tagsPinned ? 'auto' : 'none'}
+                          >
+                            <HStack maxW="1000px" mx="auto" h={{ base: '64px', md: '72px' }} pr="56px">
+                          <HStack
+                            spacing={2}
+                            minW={0}
+                            flex={1}
+                            overflowX="auto"
+                            pointerEvents={tagsPinned ? 'auto' : 'none'}
+                            opacity={tagsPinned ? 1 : 0}
+                            transform={tagsPinned ? 'translateY(0)' : 'translateY(-6px)'}
+                            transition="opacity 0.2s ease, transform 0.2s ease"
+                            aria-hidden={!tagsPinned}
+                            sx={{
+                              scrollbarWidth: 'none',
+                              '&::-webkit-scrollbar': { display: 'none' },
+                              // Soft edge where the row continues off screen on small widths.
+                              '@media (max-width: 61.99em)': { maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)' },
+                            }}
+                          >
+                            {project.tags.map((tag) => (
+                              <Tag
+                                key={tag}
+                                as="button"
+                                type="button"
+                                tabIndex={tagsPinned ? 0 : -1}
+                                aria-pressed={activeTag === tag}
+                                onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
+                                size="md"
+                                flexShrink={0}
+                                bg={activeTag === tag ? '#2F66C9' : '#EBF3FF'}
+                                color={activeTag === tag ? 'white' : '#2F66C9'}
+                                borderRadius="lg"
+                                fontWeight="medium"
+                                fontSize="sm"
+                                px={3}
+                                py={1.5}
+                                transitionProperty="background-color, color"
+                                transitionDuration="0.15s"
+                                _hover={{ bg: activeTag === tag ? '#2858B0' : '#DCEAFE', cursor: 'pointer' }}
+                              >
+                                {tag}
+                              </Tag>
+                            ))}
+                          </HStack>
+                            </HStack>
+                          </Box>
+                        </Box>
+
+                        {/* Close button: starts level with the title and stays at the top
+                            while scrolling (pure CSS sticky, so it never lags behind). */}
+                        <Box position="sticky" top={{ base: '19px', md: '14px' }} h={0} zIndex={6} maxW="1000px" mx="auto" display="flex" justifyContent="flex-end">
+                          <IconButton
+                            aria-label="Close case study"
+                            icon={<CloseIcon boxSize={3} />}
+                            mt={{ base: '-7px', md: '2px' }}
+                            bg="white"
+                            color="gray.800"
+                            border="1px solid"
+                            borderColor="gray.300"
+                            borderRadius="lg"
+                            size="md"
+                            _hover={{ bg: 'gray.50', borderColor: 'gray.400' }}
+                            onClick={handleClose}
+                          />
+                        </Box>
               {/* First Section - Card Layout (Stacked) */}
               <Box maxW="1000px" mx="auto" w="full">
                 <VStack spacing={8} align="stretch">
@@ -704,7 +690,6 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                   <VStack align="start" spacing={6} w="full">
                         {/* Title */}
                           <Heading
-                            ref={titleRef}
                             as="h3"
                             fontWeight="normal"
                             color="gray.900"
@@ -2214,8 +2199,6 @@ function CaseGlance({ title, timeline }: { title: string; timeline: string }) {
 // typographic changes: comfortable line length, sub-headings that sit with
 // their paragraph, and a Results box that mirrors the TL;DR at the top.
 const CASE_READING_SX = {
-  // Lines of about 70 characters instead of the full 1000px width.
-  '& [data-section] p': { maxWidth: '70ch' },
   // Bold sub-headings ("Research & alignment") belong to the text below them.
   '& [data-section] .chakra-stack > p:has(> span:only-child)': {
     marginTop: '20px !important',
