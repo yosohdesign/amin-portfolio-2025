@@ -106,16 +106,41 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
     if (root) setScrollbarW(root.offsetWidth - root.clientWidth)
   }, [showBody])
 
+  // On scroll: pin the tag row once the header tags have left the screen, and
+  // keep the close button level with the title until it reaches the top bar,
+  // where it then stays.
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const closeShiftRef = useRef(0)
   useEffect(() => {
-    const el = headerTagsRef.current
     const root = scrollRootRef.current
-    if (!el || !root) return
-    const io = new IntersectionObserver(
-      ([entry]) => setTagsPinned(!entry.isIntersecting && entry.boundingClientRect.top < 0),
-      { root, rootMargin: '-72px 0px 0px 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
+    if (!root) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const rootTop = root.getBoundingClientRect().top
+      const tags = headerTagsRef.current
+      if (tags) setTagsPinned(tags.getBoundingClientRect().bottom < rootTop + 72)
+      const title = titleRef.current
+      const btn = closeBtnRef.current
+      if (title && btn) {
+        const t = title.getBoundingClientRect()
+        const b = btn.getBoundingClientRect()
+        const naturalTop = b.top - closeShiftRef.current
+        const shift = Math.max(0, t.top + t.height / 2 - b.height / 2 - naturalTop)
+        closeShiftRef.current = shift
+        btn.style.transform = shift ? `translateY(${shift}px)` : ''
+      }
+    }
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
+    update()
+    root.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      root.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
   }, [])
 
   useEffect(() => {
@@ -601,6 +626,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
               ))}
             </HStack>
             <IconButton
+              ref={closeBtnRef}
               aria-label="Close case study"
               icon={<CloseIcon boxSize={3} />}
               pointerEvents="auto"
@@ -678,6 +704,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                   <VStack align="start" spacing={6} w="full">
                         {/* Title */}
                           <Heading
+                            ref={titleRef}
                             as="h3"
                             fontWeight="normal"
                             color="gray.900"

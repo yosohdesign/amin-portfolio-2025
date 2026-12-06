@@ -135,13 +135,19 @@ p {
   height: 100%;
   object-fit: cover;
 }
-/* The card and the case crop the same picture differently, so a cross-fade
-   shows both crops at half strength, which reads as a shadow. Show only the
-   larger snapshot for the whole move instead. */
-html[data-vt='project-open']::view-transition-old(project-image) { animation: none; opacity: 0; }
-html[data-vt='project-open']::view-transition-new(project-image) { animation: none; opacity: 1; }
-html[data-vt='project-close']::view-transition-old(project-image) { animation: none; opacity: 1; }
-html[data-vt='project-close']::view-transition-new(project-image) { animation: none; opacity: 0; }
+/* The card and the case crop the same picture differently. A plain
+   cross-fade shows both crops at half strength, which reads as a shadow.
+   Keep the starting picture fully visible and lay the end picture over it
+   late in the move, when the two crops have nearly the same shape. */
+::view-transition-image-pair(project-image) { isolation: auto; }
+::view-transition-old(project-image) { animation: none; opacity: 1; mix-blend-mode: normal; }
+::view-transition-new(project-image) {
+  mix-blend-mode: normal;
+  animation: 0.3s cubic-bezier(0.45, 0, 0.15, 1) 0.4s both vt-fade-in;
+}
+html[data-vt='project-open']::view-transition-new(project-image) {
+  animation-delay: 0.05s;
+}
 
 /* Text and tags: move at their natural size and crossfade, never stretch */
 ::view-transition-old(project-title),
