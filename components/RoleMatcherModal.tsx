@@ -27,7 +27,7 @@ import {
   IconButton,
   Badge,
 } from '@chakra-ui/react'
-import { useState, useRef, Fragment } from 'react'
+import { useState, useRef, useEffect, Fragment } from 'react'
 import { FiUpload, FiX } from 'react-icons/fi'
 import { ArrowRight, Sparkle, Check } from '@phosphor-icons/react'
 import type { RoleMatchResult, RoleMatchError, FitLevel } from '@/lib/role-match-types'
@@ -84,6 +84,14 @@ interface RoleMatcherModalProps {
 }
 
 export default function RoleMatcherModal({ isOpen, onClose }: RoleMatcherModalProps) {
+  // Pause the hero gallery while the modal is open: the blurred backdrop
+  // otherwise re-blurs the moving images every frame, which shimmers.
+  useEffect(() => {
+    if (!isOpen) return
+    document.documentElement.dataset.modalOpen = 'true'
+    return () => { delete document.documentElement.dataset.modalOpen }
+  }, [isOpen])
+
   const [jobAd, setJobAd] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [loadingStep, setLoadingStep] = useState(0)

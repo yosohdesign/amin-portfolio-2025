@@ -90,6 +90,7 @@ export default function Gallery({ images, isVisible = false }: GalleryProps) {
         left="0"
         right="0"
         animation={`${animation} ${duration}s linear infinite`}
+        data-gallery-track
         display="flex"
         flexDirection="column"
         gap={4}
