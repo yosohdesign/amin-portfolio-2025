@@ -98,6 +98,11 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
   // Uses the CSS Custom Highlight API, so the text itself is never rewritten.
   const headerTagsRef = useRef<HTMLDivElement>(null)
   const [tagsPinned, setTagsPinned] = useState(false)
+  // The case covers the page, so the hero gallery behind it can rest.
+  useEffect(() => {
+    document.documentElement.dataset.modalOpen = 'true'
+    return () => { delete document.documentElement.dataset.modalOpen }
+  }, [])
 
   // On scroll: pin the tag row once the header tags have left the screen, and
   // keep the close button level with the title until it reaches the top bar,
@@ -569,15 +574,6 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
           WebkitOverflowScrolling: 'touch',
           overscrollBehavior: 'contain',
           touchAction: 'pan-y', // Allow vertical scrolling only
-          willChange: 'transform', // Optimize for animations
-          // Mobile performance optimizations
-          WebkitTransform: 'translateZ(0)', // Force hardware acceleration
-          transform: 'translateZ(0)', // Force hardware acceleration
-          backfaceVisibility: 'hidden', // Prevent flickering
-          perspective: '1000px', // Optimize 3D transforms
-          // Additional mobile optimizations
-          WebkitBackfaceVisibility: 'hidden',
-          WebkitPerspective: '1000px',
           // Animation keyframes
           '@keyframes slideIn': {
             '0%': { 
@@ -612,8 +608,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             left={-4}
                             right={-4}
                             px={4}
-                            bg={tagsPinned ? 'rgba(255,255,255,0.9)' : 'transparent'}
-                            backdropFilter={tagsPinned ? 'saturate(180%) blur(12px)' : 'none'}
+                            bg={tagsPinned ? 'white' : 'transparent'}
                             borderBottom="1px solid"
                             borderColor={tagsPinned ? 'gray.200' : 'transparent'}
                             transition="background-color 0.2s ease, border-color 0.2s ease"

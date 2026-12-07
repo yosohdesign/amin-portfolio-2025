@@ -212,3 +212,6 @@ html[data-vt='project-close']::view-transition-new(root) {
   color: #1e3a8a;
 }
 
+
+/* Pause the hero gallery while a case or the Role match modal is open. */
+html[data-modal-open] [data-gallery-track] { animation-play-state: paused; }
