@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getPublicUrl } from '@/lib/storage'
 import Lottie from 'lottie-react'
 import { TAG_PATTERNS, findTagRanges } from '@/lib/case-tag-highlights'
+import { Play, Pause } from '@phosphor-icons/react'
 
 // Tuned per clip so each tap lands about every 1.5 s. The clips were authored
 // with different pauses between taps (fluid1 ~1 s, fluid2 ~1.8 s, fluid3
@@ -40,18 +41,73 @@ function prototypeHandlers(ref: React.MutableRefObject<any>, setHovered: (v: boo
       setHovered(false)
       ref.current?.pause()
     },
-    onClick: () => {
-      const anim = ref.current?.animationItem
-      if (!anim) return
-      if (anim.isPaused) {
-        setHovered(true)
-        ref.current.play()
-      } else {
-        setHovered(false)
-        ref.current.pause()
-      }
+    onClick: () => toggle(),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      toggle()
     },
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': 'Play or pause the prototype animation',
   }
+  function toggle() {
+    const anim = ref.current?.animationItem
+    if (!anim) return
+    if (anim.isPaused) {
+      setHovered(true)
+      ref.current.play()
+    } else {
+      setHovered(false)
+      ref.current.pause()
+    }
+  }
+}
+
+// Small pill under each prototype that says it can be played. Same look as
+// the case tags. A mouse sees "Hover to play", a touch screen "Tap to play".
+const HOVER_DEVICE = '@media (hover: hover) and (pointer: fine)'
+function PrototypeHint({ playing }: { playing: boolean }) {
+  const Icon = playing ? Pause : Play
+  return (
+    <HStack
+      as="span"
+      aria-hidden
+      spacing={1.5}
+      px={3}
+      py={1}
+      flexShrink={0}
+      borderRadius="lg"
+      bg="#EBF3FF"
+      color="#2F66C9"
+      fontSize="sm"
+      fontWeight="medium"
+      lineHeight="1.5"
+      userSelect="none"
+      transition="opacity 0.2s ease"
+      opacity={playing ? 0.7 : 1}
+      sx={{
+        '.hint-mouse': { display: 'none' },
+        [HOVER_DEVICE]: {
+          '.hint-mouse': { display: 'inline' },
+          '.hint-touch': { display: 'none' },
+        },
+      }}
+    >
+      <Icon size={14} weight="fill" />
+      {playing ? (
+        <>
+          <span className="hint-mouse">Playing</span>
+          <span className="hint-touch">Tap to pause</span>
+        </>
+      ) : (
+        <>
+          <span className="hint-mouse">Hover to play</span>
+          <span className="hint-touch">Tap to play</span>
+        </>
+      )}
+    </HStack>
+  )
 }
 
 
@@ -1025,8 +1081,11 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
+                            flexDirection="column"
+                            gap={4}
                             {...prototypeHandlers(fluid1Ref, setIsHovered1)}
                             cursor="pointer"
+                            _focusVisible={{ outline: '2px solid #2F66C9', outlineOffset: '4px' }}
                           >
                             {fluid1Animation ? (
                               <Lottie
@@ -1039,6 +1098,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             ) : (
                               <Text fontSize="sm" color="gray.500">Loading animation 1... {fluid1Animation ? 'Loaded' : 'Not loaded'}</Text>
                             )}
+                            {fluid1Animation && <PrototypeHint playing={isHovered1} />}
                           </Box>
 
                           {/* Animation 2 */}
@@ -1051,8 +1111,11 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
+                            flexDirection="column"
+                            gap={4}
                             {...prototypeHandlers(fluid2Ref, setIsHovered2)}
                             cursor="pointer"
+                            _focusVisible={{ outline: '2px solid #2F66C9', outlineOffset: '4px' }}
                           >
                             {fluid2Animation ? (
                               <Lottie
@@ -1065,6 +1128,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             ) : (
                               <Text fontSize="sm" color="gray.500">Loading animation...</Text>
                             )}
+                            {fluid2Animation && <PrototypeHint playing={isHovered2} />}
                           </Box>
 
                           {/* Animation 3 */}
@@ -1077,8 +1141,11 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             alignItems="center"
                             justifyContent="center"
                             mx={{ base: "auto", sm: "0" }}
+                            flexDirection="column"
+                            gap={4}
                             {...prototypeHandlers(fluid3Ref, setIsHovered3)}
                             cursor="pointer"
+                            _focusVisible={{ outline: '2px solid #2F66C9', outlineOffset: '4px' }}
                           >
                             {fluid3Animation ? (
                               <Lottie
@@ -1091,6 +1158,7 @@ export default function ProjectOverlay({ project, isOpen, onClose, sharedTransit
                             ) : (
                               <Text fontSize="sm" color="gray.500">Loading animation...</Text>
                             )}
+                            {fluid3Animation && <PrototypeHint playing={isHovered3} />}
                           </Box>
                         </Box>
                       </VStack>
